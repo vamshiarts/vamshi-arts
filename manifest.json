@@ -1,0 +1,33 @@
+{
+  "id": "./",
+  "name": "Vamshi Arts - Site & Quote",
+  "short_name": "Vamshi Arts",
+  "description": "Site survey, quotations, invoices, staff attendance, projects and stock for Vamshi Arts",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F3F2ED",
+  "theme_color": "#1F3A5F",
+  "lang": "en-IN",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
