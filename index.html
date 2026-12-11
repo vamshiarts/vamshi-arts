@@ -255,13 +255,29 @@
 
   .topbar .topright{display:flex; align-items:center; gap:10px; max-width:62%; min-width:0;}
   .topbar .gear{background:rgba(255,255,255,.12); border:none; color:#fff; width:34px; height:34px; border-radius:50%; font-size:18px; cursor:pointer; flex:0 0 auto; line-height:1;}
+
+  /* ---- Gallery ---- */
+  .ggrid{display:grid; grid-template-columns:repeat(3,1fr); gap:4px;}
+  .gcell{position:relative; aspect-ratio:1/1; overflow:hidden; border-radius:6px; background:#D8D5CA; cursor:pointer;}
+  .gcell img{width:100%; height:100%; object-fit:cover; display:block;}
+  .gtag{position:absolute; left:4px; bottom:4px; max-width:92%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; background:rgba(0,0,0,.6); color:#fff; font-size:9.5px; padding:2px 5px; border-radius:4px;}
+  .photoviewer{position:fixed; inset:0; z-index:90; background:#111; display:flex; flex-direction:column;}
+  .pvbar{display:flex; justify-content:space-between; align-items:center; padding:10px 14px; color:#fff; font-size:14px;}
+  .pvbar button{background:none; border:none; color:#fff; font-size:28px; line-height:1; cursor:pointer;}
+  .pvbody{flex:1; display:flex; align-items:center; justify-content:center; overflow:hidden; touch-action:pan-y;}
+  .pvbody img{max-width:100%; max-height:100%; object-fit:contain;}
+  .pvinfo{color:#E8E8E8; font-size:13px; padding:8px 14px; text-align:center;}
+  .pvbtns{display:flex; gap:6px; padding:8px 10px 14px;}
+  .pvbtns button{flex:1; background:var(--yellow); border:none; border-radius:8px; padding:10px 4px; font-weight:700; font-size:13px; color:var(--navy-deep); cursor:pointer;}
+  .pvbtns button#gv-prev, .pvbtns button#gv-next{flex:0 0 44px; font-size:22px; line-height:1;}
+  .pvbtns button#gv-del{background:#F9E5E2; color:var(--red);}
 </style>
 </head>
 <body>
 
 <div class="topbar">
   <div class="brand"><b>Vamshi Arts</b><span>Site &amp; Quote</span></div>
-  <div class="topright"><div class="ctx" id="topCtx"></div><button class="gear" onclick="goTab('settings')" title="Settings">&#9881;</button></div>
+  <div class="topright"><div class="ctx" id="topCtx"></div><button class="gear" onclick="goTab('more')" title="More">&#9776;</button></div>
 </div>
 
 <!-- PROJECTS -->
@@ -320,6 +336,31 @@
   <div id="stockCards"></div>
 </div>
 <div class="screen" id="screen-stock-detail"></div>
+
+<!-- MORE -->
+<div class="screen" id="screen-more">
+  <div class="section-title"><h2>More</h2></div>
+  <div id="moreList"></div>
+</div>
+
+<!-- VENDORS & PAYABLES -->
+<div class="screen" id="screen-vendors">
+  <div class="section-title"><h2>Vendors &amp; <b>Payables</b></h2></div>
+  <div id="vendorSummary"></div>
+  <input type="text" id="vendorSearch" placeholder="Search vendors…" oninput="vendorSearch=this.value; renderVendorCards()" style="margin-bottom:10px;">
+  <div class="chips" id="vendorChips"></div>
+  <div id="vendorCards"></div>
+</div>
+<div class="screen" id="screen-vendor-detail"></div>
+
+<!-- GALLERY -->
+<div class="screen" id="screen-gallery">
+  <div class="section-title"><h2>Photo <b>Gallery</b></h2><span class="meta" id="galleryCount" style="margin:0;"></span></div>
+  <select id="galleryProject" onchange="setGalleryProject(this.value)" style="margin-bottom:10px;"></select>
+  <div class="chips" id="galleryChips"></div>
+  <div id="galleryGrid"></div>
+  <div id="galleryMore"></div>
+</div>
 
 <div class="screen" id="screen-settings"></div>
 
@@ -478,6 +519,10 @@ function loadDB(){
       if(!data.receipts) data.receipts = [];
       if(!data.stockItems) data.stockItems = [];
       if(!data.stockMoves) data.stockMoves = [];
+      if(!data.vendors) data.vendors = [];
+      if(!data.bills) data.bills = [];
+      if(!data.vendorPayments) data.vendorPayments = [];
+      if(!data.gallery) data.gallery = [];
       return data;
     }
   }catch(e){}
@@ -493,6 +538,10 @@ function loadDB(){
     receipts: [],
     stockItems: [],
     stockMoves: [],
+    vendors: [],
+    bills: [],
+    vendorPayments: [],
+    gallery: [],
     catalog: defaultCatalog(),
     settings: defaultSettings()
   };
@@ -540,6 +589,9 @@ function goTab(tab){
   else if(tab==='sheets'){ document.getElementById('screen-sheets').classList.add('active'); renderSheetsList(); }
   else if(tab==='quotes'){ document.getElementById('screen-quotes').classList.add('active'); renderQuotesList(); }
   else if(tab==='invoices'){ document.getElementById('screen-invoices').classList.add('active'); renderInvoicesList(); }
+  else if(tab==='more'){ document.getElementById('screen-more').classList.add('active'); renderMore(); document.getElementById('fabBtn').style.display='none'; }
+  else if(tab==='gallery'){ document.getElementById('screen-gallery').classList.add('active'); renderGallery(); }
+  else if(tab==='vendors'){ document.getElementById('screen-vendors').classList.add('active'); renderVendors(); }
   else if(tab==='stock'){ document.getElementById('screen-stock').classList.add('active'); renderStockList(); }
   else if(tab==='staff'){ document.getElementById('screen-staff').classList.add('active'); renderStaffList(); }
   else if(tab==='settings'){ document.getElementById('screen-settings').classList.add('active'); renderSettings(); document.getElementById('fabBtn').style.display='none'; }
@@ -553,6 +605,8 @@ document.getElementById('fabBtn').addEventListener('click', ()=>{
   else if(currentTab==='invoices') openInvoiceEditor(null);
   else if(currentTab==='staff') openStaffForm(null);
   else if(currentTab==='stock') openStockItemForm(null);
+  else if(currentTab==='vendors') openVendorForm(null);
+  else if(currentTab==='gallery') openGalleryAdd();
 });
 
 /* ---------- PROJECTS ---------- */
@@ -664,6 +718,8 @@ function deleteProject(id){
   DB.quotes = DB.quotes.filter(q=>q.projectId!==id);
   DB.invoices = DB.invoices.filter(v=>v.projectId!==id);
   DB.expenses = DB.expenses.filter(e=>e.projectId!==id);
+  DB.bills.forEach(b=>{ if(b.projectId===id) b.projectId=''; });
+  DB.gallery.forEach(g=>{ if(g.projectId===id) g.projectId=''; });
   DB.receipts = DB.receipts.filter(r=>r.projectId!==id);
   saveDB();
   goTab('projects');
@@ -2958,7 +3014,7 @@ function importBackup(evt){
     try{
       const data = JSON.parse(e.target.result);
       if(!confirm('Import this backup? It will replace all current data on this device.')) return;
-      data.staff = data.staff||[]; data.attendance = data.attendance||[]; data.payments = data.payments||[]; data.expenses = data.expenses||[]; data.receipts = data.receipts||[]; data.stockItems = data.stockItems||[]; data.stockMoves = data.stockMoves||[];
+      data.staff = data.staff||[]; data.attendance = data.attendance||[]; data.payments = data.payments||[]; data.expenses = data.expenses||[]; data.receipts = data.receipts||[]; data.stockItems = data.stockItems||[]; data.stockMoves = data.stockMoves||[]; data.vendors = data.vendors||[]; data.bills = data.bills||[]; data.vendorPayments = data.vendorPayments||[]; data.gallery = data.gallery||[];
       data.invoices = data.invoices||[]; data.catalog = data.catalog||defaultCatalog();
       data.settings = Object.assign(defaultSettings(), data.settings||{});
       DB = data;
@@ -3925,9 +3981,10 @@ function projectFinance(p){
   const labourRows = projectLabour(p.id);
   const labour = sumBy(labourRows, r=>r.cost);
   const stockCost = projectStockUse(p.id).total;
-  const cost = spent + labour + stockCost;
+  const billsCost = sumBy((DB.bills||[]).filter(b=>b.projectId===p.id), b=>num(b.amount));
+  const cost = spent + labour + stockCost + billsCost;
   const contract = num(p.contractValue), budget = num(p.costBudget);
-  return { invoiced, received, pending: Math.max(0, invoiced-received), spent, byCat, labour, labourRows, stockCost, cost,
+  return { invoiced, received, pending: Math.max(0, invoiced-received), spent, byCat, labour, labourRows, stockCost, billsCost, cost,
            contract, profit: contract-cost, margin: contract>0 ? (contract-cost)/contract*100 : null,
            budget, budgetUsed: budget>0 ? cost/budget*100 : null };
 }
@@ -4046,6 +4103,8 @@ function projectControlHTML(p){
       ${timelineHTML(p) || `<div class="hint">Set a start and expected end date (Edit plan) to see the timeline.</div>`}
     </div>
 
+    <button class="btn ghost block" style="margin:0 0 4px;" onclick="openGalleryFor('${p.id}')">&#128247; Photos for this project (${projectPhotoCount(p.id)})</button>
+
     <div class="section-title"><h2>Steps &amp; <b>milestones</b></h2><button class="btn sm yellow" onclick="openMilestone('${p.id}')">+ Add</button></div>
     <div class="card" style="padding-top:6px;">
       ${mp.total?`<div class="hint" style="margin:6px 0 2px;">${mp.done} of ${mp.total} done</div><div class="bar"><i style="width:${mp.done/mp.total*100}%"></i></div>`:''}
@@ -4065,6 +4124,7 @@ function projectControlHTML(p){
       <div class="totals" style="max-width:none; margin:0;">
         <div class="trow"><span>Material &amp; other spending</span><span class="num">${money(f.spent)}</span></div>
         ${f.stockCost!==0?`<div class="trow"><span>Material from stock</span><span class="num">${money(f.stockCost)}</span></div>`:''}
+        ${f.billsCost!==0?`<div class="trow"><span>Vendor bills (on credit)</span><span class="num">${money(f.billsCost)}</span></div>`:''}
         <div class="trow"><span>Labour (from attendance)</span><span class="num">${money(f.labour)}</span></div>
         <div class="trow"><span><b>Total cost</b></span><span class="num"><b>${money(f.cost)}</b></span></div>
         <div class="trow grand"><span>Estimated profit</span><span class="num" style="color:${f.profit>=0?'var(--green)':'var(--red)'};">${f.contract?money(f.profit)+(f.margin!=null?' <small>('+Math.round(f.margin)+'%)</small>':''):'—'}</span></div>
@@ -4086,6 +4146,8 @@ function projectControlHTML(p){
           <button class="rc-del" onclick="deleteExpense('${e.id}')">&times;</button>
         </div>
       </div></div>`).join('') : `<div class="empty" style="padding:16px;">No spending recorded yet — add material bills, transport and sub-contractor payments.</div>`}
+
+    ${billsSectionHTML(p)}
 
     ${stockSectionHTML(p)}
 
@@ -4683,6 +4745,8 @@ function renderPendingMoveBills(){
 function deleteMove(id){
   if(!confirm('Delete this stock entry?')) return;
   DB.stockMoves = DB.stockMoves.filter(m=>m.id!==id);
+  const lb = DB.bills.find(b=>b.moveId===id);
+  if(lb){ if(DB.vendorPayments.some(p=>p.billId===lb.id)) delete lb.moveId; else DB.bills = DB.bills.filter(b=>b.id!==lb.id); }
   saveDB(); renderStockDetail();
 }
 function viewMoveBill(id, idx){
@@ -4931,9 +4995,10 @@ function openMove(type, itemId, moveId, presetPid){
     ${moveFormType==='in' ? `
       <div class="field-row">
         <div><label>Cost per unit (\u20B9)</label><input type="number" step="0.01" id="mv-rate" inputmode="decimal" value="${m?m.rate:(it&&it.rate||'')}" oninput="mvQtyInput()"></div>
-        <div><label>Supplier</label><input type="text" id="mv-vendor" value="${esc(m?m.vendor:'')}" placeholder="Optional"></div>
+        <div>${vendorFieldHTML(m)}</div>
       </div>` : ''}
     ${(moveFormType==='in' || counted) ? `<div class="hint" id="mv-total"></div>` : ''}
+    ${moveFormType==='in' ? billCheckHTML(m) : ''}
     ${(moveFormType==='out' || moveFormType==='return') ? `
       <label>Project</label>
       <select id="mv-proj"><option value="">— general / workshop use —</option>${DB.projects.map(p=>`<option value="${p.id}" ${p.id===pid?'selected':''}>${esc(p.name)}</option>`).join('')}</select>
@@ -4985,12 +5050,16 @@ function saveMove(){
     date: document.getElementById('mv-date').value || localDateStr(),
     note: document.getElementById('mv-note').value.trim(),
     projectId: (type==='out'||type==='return') ? document.getElementById('mv-proj').value : '',
-    vendor: type==='in' ? document.getElementById('mv-vendor').value.trim() : '',
+    vendor: type==='in' ? stockVendorName() : '',
+    vendorId: type==='in' ? stockVendorId() : '',
     bills: type==='in' ? pendingMoveBills.slice() : []
   };
   if(type==='adjust' && !editingMoveId && !data.note) data.note = 'Physical count';
-  if(editingMoveId) Object.assign(DB.stockMoves.find(x=>x.id===editingMoveId), data);
-  else DB.stockMoves.push(Object.assign({ id: uid(), at: Date.now() }, data));
+  const makeBill = (type==='in' && document.getElementById('mv-makebill')) ? !!document.getElementById('mv-makebill').checked : false;
+  let savedMove;
+  if(editingMoveId){ savedMove = DB.stockMoves.find(x=>x.id===editingMoveId); Object.assign(savedMove, data); }
+  else { savedMove = Object.assign({ id: uid(), at: Date.now() }, data); DB.stockMoves.push(savedMove); }
+  if(type==='in') syncMoveBill(savedMove, makeBill);
   editingMoveId = null; pendingMoveBills = [];
   saveDB(); closeModal('modal-generic'); toast('Saved');
   const active = sid => document.getElementById(sid).classList.contains('active');
@@ -5000,6 +5069,7 @@ function saveMove(){
 }
 
 /* ============ INSTALLABLE APP (PWA) ============ */
+const APP_VERSION = '3 (2026-12-10)';   // shown in Settings so you can confirm an update arrived
 let deferredInstall = null;
 function isStandalone(){
   try{ return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || !!navigator.standalone; }catch(e){ return false; }
@@ -5010,7 +5080,7 @@ function installApp(){
   deferredInstall.userChoice.finally(()=>{ deferredInstall = null; });
 }
 function installCardHTML(){
-  const head = `<div class="section-title"><h2>Install <b>app</b></h2></div>`;
+  const head = `<div class="section-title"><h2>Install <b>app</b></h2></div><div class="small-note" style="margin:0 0 6px;">App version <b>${APP_VERSION}</b></div>`;
   if(isStandalone()) return head + `<div class="card"><div class="small-note" style="margin:0;">&#10003; You are using the installed app.</div></div>`;
   if(!location.protocol.startsWith('http')) return head + `<div class="card"><div class="small-note" style="margin:0;">This copy is opened from a file. To install it as an app, open the web address it is hosted at (see the hosting steps).</div></div>`;
   return head + `<div class="card">
@@ -5038,6 +5108,736 @@ if(typeof window.addEventListener==='function'){
   }
 }
 try{ if(navigator.storage && navigator.storage.persist) navigator.storage.persist(); }catch(e){}
+
+/* ============ VENDORS & PAYABLES ============ */
+let vendorSearch = '', vendorFilter = 'all', currentVendorId = null;
+let pendingBillPhotos = [], editingBillId = null;
+let pendingVpProofs = [], editingVpId = null;
+const VP_MODES = ['Cash','UPI','Bank transfer','Cheque','Other'];
+
+/* Per vendor: every bill, what has been paid against it, and what is still due.
+   Payments made "on account" (no bill chosen) and any overpayment are applied to the oldest unpaid bills. */
+function vendorLedger(vendorId){
+  const bills = DB.bills.filter(b=>b.vendorId===vendorId).sort((a,b)=>a.date.localeCompare(b.date)||(a.at||0)-(b.at||0));
+  const pays = DB.vendorPayments.filter(p=>p.vendorId===vendorId);
+  let pool = 0;
+  const rows = bills.map(b=>{
+    const linked = sumBy(pays.filter(p=>p.billId===b.id), p=>num(p.amount));
+    const amt = num(b.amount);
+    pool += Math.max(0, linked-amt);
+    return { bill:b, linked, auto:0, out: Math.max(0, amt-linked) };
+  });
+  pool += sumBy(pays.filter(p=>!p.billId || !bills.find(b=>b.id===p.billId)), p=>num(p.amount));
+  rows.forEach(r=>{
+    if(pool>1e-9 && r.out>1e-9){ const use = Math.min(pool, r.out); r.auto = use; r.out -= use; pool -= use; }
+  });
+  const billed = sumBy(bills, b=>num(b.amount)), paid = sumBy(pays, p=>num(p.amount));
+  return { rows, billed, paid, balance: billed-paid, credit: pool, pays };
+}
+function billOverdue(r){ return r.out>0.005 && r.bill.dueDate && r.bill.dueDate < localDateStr(); }
+function billStatus(r){
+  if(r.out<=0.005) return { text:'Paid', cls:'sent' };
+  if(billOverdue(r)) return { text:'Overdue', cls:'od' };
+  if(r.out < num(r.bill.amount)-0.005) return { text:'Part paid', cls:'draft' };
+  return { text:'Unpaid', cls:'draft' };
+}
+function payablesSummary(){
+  let toPay = 0, overdue = 0, n = 0;
+  DB.vendors.forEach(v=>{
+    const L = vendorLedger(v.id);
+    if(L.balance>0.005){ toPay += L.balance; n++; }
+    overdue += sumBy(L.rows.filter(billOverdue), r=>r.out);
+  });
+  return { toPay, overdue, n };
+}
+
+/* ----- More menu ----- */
+function renderMore(){
+  const ps = payablesSummary();
+  document.getElementById('moreList').innerHTML = `
+    <div class="card tap" onclick="goTab('vendors')"><div class="row">
+      <div><div class="title">Vendors &amp; payables</div><div class="meta">${DB.vendors.length} vendor${DB.vendors.length===1?'':'s'} &middot; to pay <b>${money(ps.toPay)}</b>${ps.overdue>0.005?' &middot; <span style="color:var(--red);">overdue '+money(ps.overdue)+'</span>':''}</div></div>
+      <div class="chev">&rsaquo;</div></div></div>
+    <div class="card tap" onclick="galleryProject='all'; galleryType='all'; goTab('gallery')"><div class="row">
+      <div><div class="title">Gallery</div><div class="meta">${galleryItems().length} photos from surveys, quotes, attendance, bills and payments &middot; add site photos</div></div>
+      <div class="chev">&rsaquo;</div></div></div>
+    <div class="card tap" onclick="goTab('settings')"><div class="row">
+      <div><div class="title">Settings</div><div class="meta">Company details, bank details, numbering, product catalog, backup, install</div></div>
+      <div class="chev">&rsaquo;</div></div></div>`;
+}
+
+/* ----- vendor list ----- */
+function setVendorFilter(v){ vendorFilter = v; renderVendors(); }
+function vendorCardsHTML(){
+  const q = (vendorSearch||'').trim().toLowerCase();
+  let list = DB.vendors.map(v=>({ v, L: vendorLedger(v.id) }));
+  if(vendorFilter==='due') list = list.filter(x=>x.L.balance>0.005);
+  if(vendorFilter==='overdue') list = list.filter(x=>x.L.rows.some(billOverdue));
+  if(q) list = list.filter(x=>(x.v.name||'').toLowerCase().includes(q) || (x.v.trade||'').toLowerCase().includes(q));
+  list.sort((a,b)=>b.L.balance-a.L.balance || (a.v.name||'').localeCompare(b.v.name||''));
+  if(!list.length) return `<div class="empty">${DB.vendors.length?'No vendors match.':'<b>No vendors yet</b>Tap + to add a supplier or sub-contractor, then record their bills and your payments.'}</div>`;
+  return list.map(({v,L})=>{
+    const od = sumBy(L.rows.filter(billOverdue), r=>r.out);
+    return `<div class="card tap" onclick="openVendor('${v.id}')">
+      <div class="row">
+        <div style="min-width:0;">
+          <div class="title">${esc(v.name)}</div>
+          <div class="meta">${esc(v.trade||'Supplier')}${v.phone?' &middot; '+esc(v.phone):''}</div>
+        </div>
+        <div style="text-align:right; flex:0 0 auto;">
+          <div class="disp" style="font-size:20px; color:${L.balance>0.005?'var(--ink)':'var(--green)'};">${L.balance>0.005?money(L.balance):(L.balance<-0.005?'Credit '+money(-L.balance):'Settled')}</div>
+          <div class="meta" style="margin:0;">${L.balance>0.005?'to pay':''}</div>
+        </div>
+      </div>
+      ${od>0.005?`<div class="meta" style="color:var(--red); font-weight:700;">Overdue ${money(od)}</div>`:''}
+      <div class="field-row" style="margin-top:8px;">
+        <button class="btn sm yellow" style="flex:1;" onclick="event.stopPropagation(); openBillForm('${v.id}')">+ Bill</button>
+        <button class="btn sm ghost" style="flex:1;" onclick="event.stopPropagation(); openVendorPayment('${v.id}')">Pay</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+function renderVendorCards(){ document.getElementById('vendorCards').innerHTML = vendorCardsHTML(); }
+function renderVendors(){
+  const ps = payablesSummary();
+  document.getElementById('vendorSummary').innerHTML = DB.vendors.length ? `
+    <div class="card" style="background:var(--navy); color:#fff; border-color:var(--navy);">
+      <div class="field-row">
+        <div style="flex:1.4;"><div style="font-size:11px; color:#B9C6D6;">TO PAY</div><div class="disp" style="font-size:22px;">${money(ps.toPay)}</div></div>
+        <div><div style="font-size:11px; color:#B9C6D6;">OVERDUE</div><div class="disp" style="font-size:22px; ${ps.overdue>0.005?'color:#FFB4A9;':''}">${money(ps.overdue)}</div></div>
+        <div><div style="font-size:11px; color:#B9C6D6;">VENDORS</div><div class="disp" style="font-size:22px;">${DB.vendors.length}</div></div>
+      </div>
+    </div>` : '';
+  document.getElementById('vendorChips').innerHTML = DB.vendors.length ? `
+    <button class="chip ${vendorFilter==='all'?'on':''}" onclick="setVendorFilter('all')">All ${DB.vendors.length}</button>
+    <button class="chip ${vendorFilter==='due'?'on':''}" onclick="setVendorFilter('due')">To pay ${ps.n}</button>
+    <button class="chip ${vendorFilter==='overdue'?'on':''}" onclick="setVendorFilter('overdue')">Overdue</button>` : '';
+  renderVendorCards();
+}
+
+/* ----- vendor form ----- */
+function openVendorForm(id){
+  const v = id ? DB.vendors.find(x=>x.id===id) : {};
+  openGeneric(`
+    <div class="modal-head"><h3>${id?'Edit vendor':'New vendor'}</h3><button class="close-x" onclick="closeModal('modal-generic')">&times;</button></div>
+    <label>Name</label><input type="text" id="vd-name" value="${esc(v.name)}" placeholder="Shop / supplier / sub-contractor">
+    <div class="field-row">
+      <div><label>Phone</label><input type="tel" id="vd-phone" value="${esc(v.phone)}"></div>
+      <div><label>Supplies / trade</label><input type="text" id="vd-trade" value="${esc(v.trade)}" placeholder="Paint, ACP, Electrical…"></div>
+    </div>
+    <label>GSTIN</label><input type="text" id="vd-gst" value="${esc(v.gst)}">
+    <label>Address</label><textarea id="vd-addr">${esc(v.address)}</textarea>
+    <label>Notes</label><input type="text" id="vd-notes" value="${esc(v.notes)}">
+    ${id ? '' : `<div class="section-title" style="margin:14px 0 6px;"><h2>Opening <b>balance</b></h2></div>
+      <div class="hint" style="margin-top:0;">Already owe them something from before you started using the app? Enter it here (leave blank if not).</div>
+      <div class="field-row">
+        <div><label>Amount owed (\u20B9)</label><input type="number" step="0.01" id="vd-open" inputmode="decimal"></div>
+        <div><label>Due date</label><input type="date" id="vd-opendue"></div>
+      </div>`}
+    <div class="actionbar"><button class="btn block" onclick="saveVendorForm('${id||''}')">Save</button></div>
+  `);
+}
+function saveVendorForm(id){
+  const name = document.getElementById('vd-name').value.trim();
+  if(!name){ toast('Enter the vendor name'); return; }
+  const data = { name, phone: document.getElementById('vd-phone').value.trim(), trade: document.getElementById('vd-trade').value.trim(),
+    gst: document.getElementById('vd-gst').value.trim(), address: document.getElementById('vd-addr').value.trim(), notes: document.getElementById('vd-notes').value.trim() };
+  if(id) Object.assign(DB.vendors.find(x=>x.id===id), data);
+  else {
+    const v = Object.assign({ id: uid(), createdAt: Date.now() }, data);
+    DB.vendors.push(v);
+    const open = num(document.getElementById('vd-open').value);
+    if(open>0) DB.bills.push({ id: uid(), at: Date.now(), vendorId: v.id, date: localDateStr(), billNo:'', amount: open, dueDate: document.getElementById('vd-opendue').value, projectId:'', note:'Opening balance', photos:[] });
+  }
+  saveDB(); closeModal('modal-generic'); toast('Saved');
+  if(document.getElementById('screen-vendor-detail').classList.contains('active')) renderVendorDetail(); else renderVendors();
+}
+function deleteVendor(id){
+  if(!confirm('Delete this vendor with all their bills and payments? This cannot be undone.')) return;
+  DB.vendors = DB.vendors.filter(v=>v.id!==id);
+  DB.bills = DB.bills.filter(b=>b.vendorId!==id);
+  DB.vendorPayments = DB.vendorPayments.filter(p=>p.vendorId!==id);
+  saveDB(); goTab('vendors'); toast('Vendor deleted');
+}
+
+/* ----- vendor detail ----- */
+function openVendor(id){
+  currentVendorId = id;
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  document.getElementById('screen-vendor-detail').classList.add('active');
+  document.querySelectorAll('.tabbtn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('fabBtn').style.display = 'none';
+  const v = DB.vendors.find(x=>x.id===id);
+  document.getElementById('topCtx').textContent = v ? v.name : '';
+  renderVendorDetail();
+}
+function renderVendorDetail(){
+  const v = DB.vendors.find(x=>x.id===currentVendorId);
+  const el = document.getElementById('screen-vendor-detail');
+  if(!v){ el.innerHTML = ''; return; }
+  const L = vendorLedger(v.id);
+  const bills = [...L.rows].reverse();
+  const pays = [...L.pays].sort((a,b)=>b.date.localeCompare(a.date));
+  el.innerHTML = `
+    <button class="btn ghost sm" onclick="goTab('vendors')">&larr; All vendors</button>
+    <div class="card" style="margin-top:10px;">
+      <div class="title">${esc(v.name)}</div>
+      <div class="meta">${esc(v.trade||'Supplier')}${v.phone?' &middot; <a class="linklike" href="tel:'+esc(v.phone)+'">'+esc(v.phone)+'</a>':''}${v.gst?' &middot; GSTIN '+esc(v.gst):''}</div>
+      ${v.address?`<div class="meta">${esc(v.address)}</div>`:''}
+      ${v.notes?`<div class="meta">${esc(v.notes)}</div>`:''}
+      <div class="stat4" style="grid-template-columns:repeat(3,1fr);">
+        <div><div class="hint">Billed</div><b class="num">${money(L.billed)}</b></div>
+        <div><div class="hint">Paid</div><b class="num">${money(L.paid)}</b></div>
+        <div><div class="hint">${L.balance<-0.005?'Credit with them':'To pay'}</div><b class="num" style="color:${L.balance>0.005?'var(--red)':'var(--green)'};">${money(Math.abs(L.balance))}</b></div>
+      </div>
+      <div class="actionbar">
+        <button class="btn sm ghost" onclick="openVendorForm('${v.id}')">Edit</button>
+        <button class="btn sm danger" onclick="deleteVendor('${v.id}')">Delete</button>
+      </div>
+    </div>
+    <div class="field-row" style="margin:12px 0 4px;">
+      <button class="btn yellow" style="flex:1;" onclick="openBillForm('${v.id}')">+ Bill received</button>
+      <button class="btn" style="flex:1;" onclick="openVendorPayment('${v.id}')">+ Payment made</button>
+    </div>
+    <div class="section-title"><h2>Bills</h2></div>
+    ${bills.length ? bills.map(r=>{
+      const b = r.bill, st = billStatus(r);
+      return `<div class="card" style="padding:10px 12px;"><div class="row">
+        <div style="min-width:0;">
+          <div class="title" style="font-size:15px;">${money(num(b.amount))} <span class="tag ${st.cls==='od'?'':st.cls}" ${st.cls==='od'?'style="background:#F9E5E2; color:var(--red); border-color:#EFC3BC;"':''}>${st.text}</span></div>
+          <div class="meta">${fmtDay(b.date)}${b.billNo?' &middot; Bill '+esc(b.billNo):''}${b.dueDate?' &middot; due '+fmtShort(b.dueDate):''}${b.projectId&&DB.projects.find(p=>p.id===b.projectId)?' &middot; '+esc(projectName(b.projectId)):''}</div>
+          ${b.note?`<div class="meta">${esc(b.note)}</div>`:''}
+          ${r.out>0.005?`<div class="meta"><b>Balance ${money(r.out)}</b>${(r.linked+r.auto)>0.005?' &middot; paid '+money(r.linked+r.auto):''}</div>`:''}
+          ${(b.photos&&b.photos.length)?`<div style="margin-top:6px;">${b.photos.map((ph,i)=>`<img class="logthumb" src="${ph}" onclick="viewBillPhoto('${b.id}',${i})"> `).join('')}</div>`:''}
+        </div>
+        <div style="display:flex; flex-direction:column; gap:4px; align-items:flex-end;">
+          ${r.out>0.005?`<button class="btn sm yellow" onclick="openVendorPayment('${v.id}','','${b.id}')">Pay</button>`:''}
+          <div style="display:flex; gap:2px;"><button class="btn sm ghost" onclick="openBillForm('${v.id}','${b.id}')">Edit</button><button class="rc-del" onclick="deleteBill('${b.id}')">&times;</button></div>
+        </div>
+      </div></div>`;
+    }).join('') : `<div class="empty" style="padding:16px;">No bills yet.</div>`}
+    <div class="section-title"><h2>Payments <b>made</b></h2></div>
+    ${pays.length ? pays.map(p=>{
+      const b = p.billId ? DB.bills.find(x=>x.id===p.billId) : null;
+      return `<div class="card" style="padding:10px 12px;"><div class="row">
+        <div style="min-width:0;">
+          <div class="title" style="font-size:15px;">${money(num(p.amount))} ${p.mode?`<span class="tag">${esc(p.mode)}</span>`:''}</div>
+          <div class="meta">${fmtDay(p.date)}${b?' &middot; for bill '+(b.billNo?esc(b.billNo):fmtShort(b.date)):' &middot; on account'}${p.ref?' &middot; Ref '+esc(p.ref):''}${p.note?' &middot; '+esc(p.note):''}</div>
+          ${(p.proofs&&p.proofs.length)?`<div style="margin-top:6px;">${p.proofs.map((ph,i)=>`<img class="logthumb" src="${ph}" onclick="viewVpProof('${p.id}',${i})"> `).join('')}</div>`:''}
+        </div>
+        <div style="display:flex; gap:2px; align-items:center;"><button class="btn sm ghost" onclick="openVendorPayment('${v.id}','${p.id}')">Edit</button><button class="rc-del" onclick="deleteVendorPayment('${p.id}')">&times;</button></div>
+      </div></div>`;
+    }).join('') : `<div class="empty" style="padding:16px;">No payments recorded yet.</div>`}
+  `;
+}
+
+/* ----- bill form ----- */
+function openBillForm(vendorId, billId, presetPid){
+  if(!DB.vendors.length){ toast('Add a vendor first'); return; }
+  const b = billId ? DB.bills.find(x=>x.id===billId) : null;
+  editingBillId = billId || null;
+  pendingBillPhotos = (b && b.photos) ? b.photos.slice() : [];
+  const vid = b ? b.vendorId : (vendorId || DB.vendors[0].id);
+  const pid = b ? (b.projectId||'') : (presetPid||'');
+  openGeneric(`
+    <div class="modal-head"><h3>${b?'Edit bill':'Bill received'}</h3><button class="close-x" onclick="closeModal('modal-generic')">&times;</button></div>
+    <label>Vendor</label>
+    <select id="bl-vendor">${[...DB.vendors].sort((a,c)=>a.name.localeCompare(c.name)).map(x=>`<option value="${x.id}" ${x.id===vid?'selected':''}>${esc(x.name)}</option>`).join('')}</select>
+    <div class="field-row">
+      <div><label>Bill date</label><input type="date" id="bl-date" value="${b?b.date:localDateStr()}"></div>
+      <div><label>Bill no.</label><input type="text" id="bl-no" value="${esc(b?b.billNo:'')}"></div>
+    </div>
+    <div class="field-row">
+      <div><label>Amount (\u20B9)</label><input type="number" step="0.01" id="bl-amount" inputmode="decimal" value="${b?b.amount:''}"></div>
+      <div><label>Due date</label><input type="date" id="bl-due" value="${b?b.dueDate:''}"></div>
+    </div>
+    <label>Charge to project (optional)</label>
+    <select id="bl-proj"><option value="">— stock / general (not a project cost) —</option>${DB.projects.map(p=>`<option value="${p.id}" ${p.id===pid?'selected':''}>${esc(p.name)}</option>`).join('')}</select>
+    <div class="hint">Pick a project only for material or work bought on credit for that job — it then counts in the project's cost. Stock purchases: leave blank (the project is charged when you issue the stock).</div>
+    <label>Note</label><input type="text" id="bl-note" value="${esc(b?b.note:'')}" placeholder="e.g. ACP sheets, paint">
+    <label>Bill photo</label>
+    <div class="field-row">
+      <label class="photo-btn" style="flex:1; justify-content:center;">&#128247; Camera
+        <input type="file" accept="image/*" capture="environment" style="display:none" onchange="handleBillPhotoVB(event)">
+      </label>
+      <label class="photo-btn" style="flex:1; justify-content:center;">&#128193; Upload
+        <input type="file" accept="image/*" multiple style="display:none" onchange="handleBillPhotoVB(event)">
+      </label>
+    </div>
+    <div id="bl-photos" style="margin-top:8px;"></div>
+    <div class="actionbar"><button class="btn block" onclick="saveBill()">Save</button></div>
+  `);
+  renderPendingBillPhotos();
+}
+async function handleBillPhotoVB(evt){
+  const files = Array.from(evt.target.files||[]);
+  evt.target.value = '';
+  for(const f of files){ const d = await shrinkImage(f, 900, 0.6); if(d) pendingBillPhotos.push(d); }
+  renderPendingBillPhotos();
+}
+function renderPendingBillPhotos(){
+  const el = document.getElementById('bl-photos');
+  if(!el) return;
+  el.innerHTML = pendingBillPhotos.map((ph,i)=>`<span style="position:relative; display:inline-block; margin:0 8px 8px 0;">
+    <img src="${ph}" class="logthumb" style="width:64px; height:64px;">
+    <button class="rc-del" style="position:absolute; top:-8px; right:-8px; background:#fff; border-radius:50%; box-shadow:0 1px 3px rgba(0,0,0,.3);" onclick="pendingBillPhotos.splice(${i},1); renderPendingBillPhotos();">&times;</button>
+  </span>`).join('');
+}
+function saveBill(){
+  const amount = num(document.getElementById('bl-amount').value);
+  if(amount<=0){ toast('Enter the bill amount'); return; }
+  const data = {
+    vendorId: document.getElementById('bl-vendor').value,
+    date: document.getElementById('bl-date').value || localDateStr(),
+    billNo: document.getElementById('bl-no').value.trim(),
+    amount, dueDate: document.getElementById('bl-due').value,
+    projectId: document.getElementById('bl-proj').value,
+    note: document.getElementById('bl-note').value.trim(),
+    photos: pendingBillPhotos.slice()
+  };
+  if(editingBillId) Object.assign(DB.bills.find(x=>x.id===editingBillId), data);
+  else DB.bills.push(Object.assign({ id: uid(), at: Date.now() }, data));
+  editingBillId = null; pendingBillPhotos = [];
+  saveDB(); closeModal('modal-generic'); toast('Bill saved');
+  refreshVendorViews(data.vendorId);
+}
+function deleteBill(id){
+  const b = DB.bills.find(x=>x.id===id);
+  if(!b || !confirm('Delete this bill? Payments made against it stay on the vendor as payments on account.')) return;
+  DB.bills = DB.bills.filter(x=>x.id!==id);
+  DB.vendorPayments.forEach(p=>{ if(p.billId===id) p.billId = ''; });
+  saveDB(); refreshVendorViews(b.vendorId);
+}
+function viewBillPhoto(id, idx){
+  const b = DB.bills.find(x=>x.id===id);
+  if(!b || !b.photos || !b.photos[idx]) return;
+  openGeneric(`
+    <div class="modal-head"><h3>Bill &middot; ${fmtDay(b.date)}</h3><button class="close-x" onclick="closeModal('modal-generic')">&times;</button></div>
+    <img src="${b.photos[idx]}" style="width:100%; border-radius:8px; margin-top:8px;">
+    <div class="meta" style="margin-top:8px;">${money(num(b.amount))}${b.billNo?' &middot; Bill '+esc(b.billNo):''}</div>`);
+}
+function refreshVendorViews(vendorId){
+  const active = sid => { const e = document.getElementById(sid); return e && e.classList.contains('active'); };
+  if(active('screen-vendor-detail')) renderVendorDetail();
+  else if(active('screen-project') && currentProjectId) renderProjectDetail(currentProjectId);
+  else if(active('screen-stock-detail')) renderStockDetail();
+  else renderVendors();
+}
+
+/* ----- payment to a vendor ----- */
+function vpBillOptions(vendorId, selected, editingPay){
+  const L = vendorLedger(vendorId);
+  const opts = L.rows.filter(r=>r.out>0.005 || (editingPay && editingPay.billId===r.bill.id)).map(r=>
+    `<option value="${r.bill.id}" ${selected===r.bill.id?'selected':''}>${fmtShort(r.bill.date)}${r.bill.billNo?' · '+esc(r.bill.billNo):''} — due ${money(r.out)}</option>`).join('');
+  return `<option value="">On account (no specific bill)</option>${opts}`;
+}
+function vpVendorChanged(){
+  const vid = document.getElementById('vp-vendor').value;
+  document.getElementById('vp-bill').innerHTML = vpBillOptions(vid, '', null);
+  document.getElementById('vp-amount').value = '';
+  vpBillChanged(true);
+}
+function vpBillChanged(vendorOnly){
+  if(editingVpId) return;
+  const vid = document.getElementById('vp-vendor').value;
+  const bid = document.getElementById('vp-bill').value;
+  const L = vendorLedger(vid);
+  const row = bid ? L.rows.find(r=>r.bill.id===bid) : null;
+  const amt = row ? row.out : Math.max(0, L.balance);
+  document.getElementById('vp-amount').value = amt>0 ? Math.round(amt*100)/100 : '';
+}
+function openVendorPayment(vendorId, paymentId, billId){
+  if(!DB.vendors.length){ toast('Add a vendor first'); return; }
+  const p = paymentId ? DB.vendorPayments.find(x=>x.id===paymentId) : null;
+  editingVpId = paymentId || null;
+  pendingVpProofs = (p && p.proofs) ? p.proofs.slice() : [];
+  const vid = p ? p.vendorId : (vendorId || DB.vendors[0].id);
+  const L = vendorLedger(vid);
+  const selBill = p ? (p.billId||'') : (billId||'');
+  const row = selBill ? L.rows.find(r=>r.bill.id===selBill) : null;
+  const prefill = p ? p.amount : (row ? row.out : Math.max(0, L.balance));
+  openGeneric(`
+    <div class="modal-head"><h3>${p?'Edit payment':'Payment made'}</h3><button class="close-x" onclick="closeModal('modal-generic')">&times;</button></div>
+    <label>Vendor</label>
+    <select id="vp-vendor" onchange="vpVendorChanged()">${[...DB.vendors].sort((a,c)=>a.name.localeCompare(c.name)).map(x=>`<option value="${x.id}" ${x.id===vid?'selected':''}>${esc(x.name)}</option>`).join('')}</select>
+    <label>Against bill</label>
+    <select id="vp-bill" onchange="vpBillChanged()">${vpBillOptions(vid, selBill, p)}</select>
+    <div class="field-row">
+      <div><label>Date</label><input type="date" id="vp-date" value="${p?p.date:localDateStr()}"></div>
+      <div><label>Amount (\u20B9)</label><input type="number" step="0.01" id="vp-amount" inputmode="decimal" value="${prefill>0?Math.round(prefill*100)/100:''}"></div>
+    </div>
+    <label>Mode</label>
+    <select id="vp-mode">${VP_MODES.map(m=>`<option ${p&&p.mode===m?'selected':''}>${m}</option>`).join('')}</select>
+    <label>Reference (UTR / cheque no.)</label><input type="text" id="vp-ref" value="${esc(p?p.ref:'')}" placeholder="Optional">
+    <label>Note</label><input type="text" id="vp-note" value="${esc(p?p.note:'')}" placeholder="Optional">
+    <label>Proof (screenshot, receipt)</label>
+    <div class="field-row">
+      <label class="photo-btn" style="flex:1; justify-content:center;">&#128247; Camera
+        <input type="file" accept="image/*" capture="environment" style="display:none" onchange="handleVpProof(event)">
+      </label>
+      <label class="photo-btn" style="flex:1; justify-content:center;">&#128193; Upload
+        <input type="file" accept="image/*" multiple style="display:none" onchange="handleVpProof(event)">
+      </label>
+    </div>
+    <div id="vp-proofs" style="margin-top:8px;"></div>
+    <div class="actionbar"><button class="btn block" onclick="saveVendorPayment()">Save</button></div>
+  `);
+  renderPendingVpProofs();
+}
+async function handleVpProof(evt){
+  const files = Array.from(evt.target.files||[]);
+  evt.target.value = '';
+  for(const f of files){ const d = await shrinkImage(f, 900, 0.6); if(d) pendingVpProofs.push(d); }
+  renderPendingVpProofs();
+}
+function renderPendingVpProofs(){
+  const el = document.getElementById('vp-proofs');
+  if(!el) return;
+  el.innerHTML = pendingVpProofs.map((ph,i)=>`<span style="position:relative; display:inline-block; margin:0 8px 8px 0;">
+    <img src="${ph}" class="logthumb" style="width:64px; height:64px;">
+    <button class="rc-del" style="position:absolute; top:-8px; right:-8px; background:#fff; border-radius:50%; box-shadow:0 1px 3px rgba(0,0,0,.3);" onclick="pendingVpProofs.splice(${i},1); renderPendingVpProofs();">&times;</button>
+  </span>`).join('');
+}
+function saveVendorPayment(){
+  const amount = num(document.getElementById('vp-amount').value);
+  if(amount<=0){ toast('Enter the amount paid'); return; }
+  const vendorId = document.getElementById('vp-vendor').value;
+  const billId = document.getElementById('vp-bill').value;
+  const existing = editingVpId ? DB.vendorPayments.find(x=>x.id===editingVpId) : null;
+  const L = vendorLedger(vendorId);
+  const owed = L.balance + (existing && existing.vendorId===vendorId ? num(existing.amount) : 0);
+  if(amount > owed + 0.005 && !confirm('This is more than you owe this vendor ('+money(Math.max(0,owed))+'). Record it anyway? The extra shows as credit with them.')) return;
+  const data = { vendorId, billId, amount,
+    date: document.getElementById('vp-date').value || localDateStr(),
+    mode: document.getElementById('vp-mode').value,
+    ref: document.getElementById('vp-ref').value.trim(),
+    note: document.getElementById('vp-note').value.trim(),
+    proofs: pendingVpProofs.slice() };
+  if(existing) Object.assign(existing, data);
+  else DB.vendorPayments.push(Object.assign({ id: uid(), at: Date.now() }, data));
+  editingVpId = null; pendingVpProofs = [];
+  saveDB(); closeModal('modal-generic'); toast('Payment saved');
+  refreshVendorViews(vendorId);
+}
+function deleteVendorPayment(id){
+  const p = DB.vendorPayments.find(x=>x.id===id);
+  if(!p || !confirm('Delete this payment entry?')) return;
+  DB.vendorPayments = DB.vendorPayments.filter(x=>x.id!==id);
+  saveDB(); refreshVendorViews(p.vendorId);
+}
+function viewVpProof(id, idx){
+  const p = DB.vendorPayments.find(x=>x.id===id);
+  if(!p || !p.proofs || !p.proofs[idx]) return;
+  openGeneric(`
+    <div class="modal-head"><h3>Payment proof &middot; ${fmtDay(p.date)}</h3><button class="close-x" onclick="closeModal('modal-generic')">&times;</button></div>
+    <img src="${p.proofs[idx]}" style="width:100%; border-radius:8px; margin-top:8px;">
+    <div class="meta" style="margin-top:8px;">${money(num(p.amount))}${p.mode?' &middot; '+esc(p.mode):''}${p.ref?' &middot; Ref '+esc(p.ref):''}</div>`);
+}
+
+/* ----- stock purchase <-> vendor bill ----- */
+function stockVendorId(){ const s = document.getElementById('mv-vendorid'); return s ? s.value : ''; }
+function stockVendorName(){
+  const id = stockVendorId();
+  if(id){ const v = DB.vendors.find(x=>x.id===id); return v ? v.name : ''; }
+  const t = document.getElementById('mv-vendor'); return t ? t.value.trim() : '';
+}
+function vendorFieldHTML(m){
+  if(!DB.vendors.length) return `<label>Supplier</label><input type="text" id="mv-vendor" value="${esc(m?m.vendor:'')}" placeholder="Optional">`;
+  return `<label>Supplier</label><select id="mv-vendorid"><option value="">— none / not in list —</option>${[...DB.vendors].sort((a,b)=>a.name.localeCompare(b.name)).map(v=>`<option value="${v.id}" ${m&&m.vendorId===v.id?'selected':''}>${esc(v.name)}</option>`).join('')}</select>`;
+}
+function billCheckHTML(m){
+  if(!DB.vendors.length) return '';
+  const linked = m ? !!DB.bills.find(b=>b.moveId===m.id) : true;
+  return `<label class="chk"><input type="checkbox" id="mv-makebill" ${linked?'checked':''}> Also add to this supplier's bills (amount to pay)</label>`;
+}
+function syncMoveBill(move, make){
+  const existing = DB.bills.find(b=>b.moveId===move.id);
+  const total = Math.round(num(move.qty)*num(move.rate)*100)/100;
+  if(make && move.vendorId && total>0){
+    const it = DB.stockItems.find(x=>x.id===move.itemId);
+    const data = { vendorId: move.vendorId, date: move.date, amount: total, note: `${it?it.name:'Stock'} x ${fmtQty(move.qty)}` };
+    if(existing) Object.assign(existing, data);
+    else DB.bills.push(Object.assign({ id: uid(), at: Date.now(), moveId: move.id, billNo:'', dueDate:'', projectId:'', photos: (move.bills||[]).slice() }, data));
+  } else if(existing && !DB.vendorPayments.some(p=>p.billId===existing.id)){
+    DB.bills = DB.bills.filter(b=>b.id!==existing.id);
+  }
+}
+
+/* ----- project page: vendor bills charged to the project ----- */
+function billsSectionHTML(p){
+  if(!DB.vendors.length) return '';
+  const list = DB.bills.filter(b=>b.projectId===p.id).sort((a,b)=>b.date.localeCompare(a.date));
+  const total = sumBy(list, b=>num(b.amount));
+  return `
+    <div class="section-title"><h2>Vendor <b>bills</b></h2><button class="btn sm yellow" onclick="openBillForm('','','${p.id}')">+ Bill</button></div>
+    ${list.length ? `<div class="card">
+      ${list.map(b=>{ const v = DB.vendors.find(x=>x.id===b.vendorId); return `<div class="trow"><span>${v?esc(v.name):'(vendor removed)'}<br><small style="color:var(--ink-soft);">${fmtShort(b.date)}${b.billNo?' · '+esc(b.billNo):''}${b.note?' · '+esc(b.note):''}</small></span><span class="num">${money(num(b.amount))}</span></div>`; }).join('')}
+      <div class="trow grand"><span>Total vendor bills</span><span class="num">${money(total)}</span></div>
+      <div class="hint">Credit purchases charged to this project are part of its total cost.</div>
+    </div>` : `<div class="empty" style="padding:16px;">No vendor bills charged to this project.</div>`}`;
+}
+
+/* ============ GALLERY: every photo in the app, in one place ============ */
+const GALLERY_TYPES = [
+  { v:'site',       label:'Site photos' },
+  { v:'survey',     label:'Survey' },
+  { v:'doc',        label:'Quotes & invoices' },
+  { v:'attendance', label:'Attendance' },
+  { v:'spend',      label:'Spending bills' },
+  { v:'received',   label:'Payments received' },
+  { v:'vendor',     label:'Vendor bills' },
+  { v:'stock',      label:'Stock bills' },
+  { v:'staffpay',   label:'Staff payments' }
+];
+const GALLERY_TAGS = ['Progress','Before','After','Completed','Issue / defect','Other'];
+let galleryType = 'all', galleryProject = 'all', galleryLimit = 60, galleryList = [], galleryIdx = 0;
+let pendingGalleryPhotos = [], editingGalleryId = null;
+function galleryTypeLabel(v){ return (GALLERY_TYPES.find(t=>t.v===v)||{label:v}).label; }
+
+/* Collects every stored photo with where it came from. */
+function galleryItems(){
+  const out = [];
+  const add = (src, type, title, date, projectId, ref, extra)=>{
+    if(src) out.push(Object.assign({ src, type, title, date: date||'', projectId: projectId||'', ref }, extra||{}));
+  };
+  (DB.sheets||[]).forEach(s=>(s.rows||[]).forEach(r=>(r.photos||[]).forEach(p=>
+    add(p, 'survey', s.title+(r.label?' — '+r.label:''), s.date, s.projectId, {kind:'sheet', id:s.id}))));
+  (DB.quotes||[]).forEach(q=>(q.photos||[]).forEach(p=>
+    add(p.photo, 'doc', q.number+(p.caption?' — '+p.caption:''), q.date, q.projectId, {kind:'quote', id:q.id})));
+  (DB.invoices||[]).forEach(v=>(v.photos||[]).forEach(p=>
+    add(p.photo, 'doc', v.number+(p.caption?' — '+p.caption:''), v.date, v.projectId, {kind:'invoice', id:v.id})));
+  (DB.attendance||[]).forEach(a=>{
+    const st = DB.staff.find(x=>x.id===a.staffId);
+    (a.logs||[]).forEach(l=>add(l.photo, 'attendance', (st?st.name:'Staff')+' — '+(l.type==='in'?'check-in ':'check-out ')+fmtTime(l.time),
+      a.date, l.projectId || (recProjects(a)[0]||''), {kind:'staff', id:a.staffId}));
+  });
+  (DB.payments||[]).forEach(p=>{
+    const st = DB.staff.find(x=>x.id===p.staffId);
+    (p.proofs||[]).forEach(ph=>add(ph, 'staffpay', (st?st.name:'Staff')+' — '+(p.kind==='advance'?'advance ':'paid ')+money(num(p.amount)), p.date, '', {kind:'staff', id:p.staffId}));
+  });
+  (DB.expenses||[]).forEach(e=>(e.bills||[]).forEach(b=>
+    add(b, 'spend', e.category+' '+money(num(e.amount))+(e.vendor?' — '+e.vendor:''), e.date, e.projectId, {kind:'project', id:e.projectId})));
+  (DB.receipts||[]).forEach(r=>{
+    const inv = DB.invoices.find(v=>v.id===r.invoiceId);
+    (r.proofs||[]).forEach(ph=>add(ph, 'received', (inv?inv.number:'Invoice')+' — '+money(num(r.amount)), r.date, r.projectId, {kind:'invoice', id:r.invoiceId}));
+  });
+  (DB.stockMoves||[]).forEach(m=>{
+    const it = DB.stockItems.find(x=>x.id===m.itemId);
+    (m.bills||[]).forEach(b=>add(b, 'stock', (it?it.name:'Stock')+' purchase'+(m.vendor?' — '+m.vendor:''), m.date, '', {kind:'stock', id:m.itemId}));
+  });
+  (DB.bills||[]).forEach(b=>{
+    const v = DB.vendors.find(x=>x.id===b.vendorId);
+    (b.photos||[]).forEach(ph=>add(ph, 'vendor', (v?v.name:'Vendor')+' bill '+money(num(b.amount)), b.date, b.projectId, {kind:'vendor', id:b.vendorId}));
+  });
+  (DB.vendorPayments||[]).forEach(p=>{
+    const v = DB.vendors.find(x=>x.id===p.vendorId);
+    (p.proofs||[]).forEach(ph=>add(ph, 'vendor', (v?v.name:'Vendor')+' payment '+money(num(p.amount)), p.date, '', {kind:'vendor', id:p.vendorId}));
+  });
+  (DB.gallery||[]).forEach(g=>add(g.photo, 'site', (g.tag||'Site photo')+(g.caption?' — '+g.caption:''), g.date, g.projectId, {kind:'gallery', id:g.id}, {galleryId:g.id}));
+  out.sort((a,b)=>b.date.localeCompare(a.date));
+  return out;
+}
+function galleryFiltered(all){
+  return all.filter(it=>
+    (galleryType==='all' || it.type===galleryType) &&
+    (galleryProject==='all' || (galleryProject==='none' ? !it.projectId : it.projectId===galleryProject)));
+}
+
+function setGalleryType(v){ galleryType = v; galleryLimit = 60; renderGallery(); }
+function setGalleryProject(v){ galleryProject = v; galleryLimit = 60; renderGallery(); }
+function galleryMoreClicked(){ galleryLimit += 60; renderGallery(); }
+function openGalleryFor(pid){ galleryProject = pid; galleryType = 'all'; galleryLimit = 60; goTab('gallery'); }
+function renderGallery(){
+  const all = galleryItems();
+  galleryList = galleryFiltered(all);
+  const counts = {};
+  all.filter(it=>galleryProject==='all' || (galleryProject==='none' ? !it.projectId : it.projectId===galleryProject))
+    .forEach(it=>{ counts[it.type] = (counts[it.type]||0)+1; });
+  const projTotal = Object.keys(counts).reduce((s,k)=>s+counts[k],0);
+  const sel = document.getElementById('galleryProject');
+  sel.innerHTML = `<option value="all">All projects</option><option value="none">No project</option>` +
+    DB.projects.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('');
+  sel.value = galleryProject;
+  document.getElementById('galleryChips').innerHTML =
+    `<button class="chip ${galleryType==='all'?'on':''}" onclick="setGalleryType('all')">All ${projTotal}</button>` +
+    GALLERY_TYPES.filter(t=>counts[t.v]).map(t=>`<button class="chip ${galleryType===t.v?'on':''}" onclick="setGalleryType('${t.v}')">${t.label} ${counts[t.v]}</button>`).join('');
+  const shown = galleryList.slice(0, galleryLimit);
+  document.getElementById('galleryGrid').innerHTML = shown.length
+    ? `<div class="ggrid">${shown.map((it,i)=>`<div class="gcell" onclick="openGalleryViewer(${i})"><img loading="lazy" decoding="async" src="${it.src}"><span class="gtag">${galleryTypeLabel(it.type)}</span></div>`).join('')}</div>`
+    : `<div class="empty"><b>No photos here yet</b>Photos from surveys, quotes, attendance, bills and payments appear automatically. Tap + to add site photos.</div>`;
+  document.getElementById('galleryMore').innerHTML = galleryList.length>galleryLimit
+    ? `<button class="btn ghost block" style="margin-top:10px;" onclick="galleryMoreClicked()">Show more (${galleryList.length-galleryLimit} more)</button>` : '';
+  document.getElementById('galleryCount').textContent = `${galleryList.length} photo${galleryList.length===1?'':'s'}`;
+}
+
+/* ----- full-screen viewer ----- */
+let galleryViewerEl = null;
+function closeGalleryViewer(){ if(galleryViewerEl){ galleryViewerEl.remove(); galleryViewerEl = null; } }
+function openGalleryViewer(i){
+  galleryIdx = i;
+  closeGalleryViewer();
+  const ov = document.createElement('div');
+  ov.className = 'photoviewer';
+  ov.innerHTML = `<div class="pvbar"><b id="gv-title"></b><button id="gv-close">&times;</button></div>
+    <div class="pvbody" id="gv-body"><img id="gv-img"></div>
+    <div class="pvinfo" id="gv-info"></div>
+    <div class="pvbtns"><button id="gv-prev">&lsaquo;</button><button id="gv-share">Share</button><button id="gv-open">Open record</button><button id="gv-del">Delete</button><button id="gv-next">&rsaquo;</button></div>`;
+  document.body.appendChild(ov);
+  galleryViewerEl = ov;
+  ov.querySelector('#gv-close').onclick = closeGalleryViewer;
+  ov.querySelector('#gv-prev').onclick = ()=>galleryNav(-1);
+  ov.querySelector('#gv-next').onclick = ()=>galleryNav(1);
+  ov.querySelector('#gv-share').onclick = shareGalleryPhoto;
+  ov.querySelector('#gv-open').onclick = openGalleryRecord;
+  ov.querySelector('#gv-del').onclick = deleteGalleryPhoto;
+  let x0 = null;
+  const body = ov.querySelector('#gv-body');
+  body.addEventListener('touchstart', e=>{ x0 = e.touches[0].clientX; }, {passive:true});
+  body.addEventListener('touchend', e=>{ if(x0===null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; if(Math.abs(dx)>60) galleryNav(dx<0?1:-1); });
+  showGalleryPhoto();
+}
+function showGalleryPhoto(){
+  const it = galleryList[galleryIdx];
+  if(!it || !galleryViewerEl){ closeGalleryViewer(); return; }
+  const v = galleryViewerEl;
+  v.querySelector('#gv-img').src = it.src;
+  v.querySelector('#gv-title').textContent = `${galleryIdx+1} / ${galleryList.length}`;
+  const proj = it.projectId && DB.projects.find(p=>p.id===it.projectId);
+  v.querySelector('#gv-info').innerHTML = `<b>${esc(it.title)}</b><br>${galleryTypeLabel(it.type)}${proj?' · '+esc(proj.name):''}${it.date?' · '+fmtDay(it.date):''}`;
+  v.querySelector('#gv-del').style.display = it.galleryId ? '' : 'none';
+  v.querySelector('#gv-open').textContent = it.galleryId ? 'Edit details' : 'Open record';
+}
+function galleryNav(d){
+  if(!galleryList.length) return;
+  galleryIdx = (galleryIdx + d + galleryList.length) % galleryList.length;
+  showGalleryPhoto();
+}
+function dataUrlToFile(dataUrl, name){
+  const parts = dataUrl.split(',');
+  const mime = (parts[0].match(/:(.*?);/)||[])[1] || 'image/jpeg';
+  const bin = atob(parts[1]);
+  const u8 = new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++) u8[i] = bin.charCodeAt(i);
+  return new File([u8], name, { type: mime });
+}
+function shareGalleryPhoto(){
+  const it = galleryList[galleryIdx]; if(!it) return;
+  const name = (it.title||'photo').replace(/[^\w\-]+/g,'_').slice(0,40)+'.jpg';
+  const file = dataUrlToFile(it.src, name);
+  if(navigator.canShare && navigator.canShare({files:[file]})){
+    navigator.share({ files:[file], title: it.title }).catch(()=>{});
+  } else {
+    const a = document.createElement('a');
+    a.href = it.src; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    toast('Photo downloaded');
+  }
+}
+function openGalleryRecord(){
+  const it = galleryList[galleryIdx]; if(!it) return;
+  const r = it.ref || {};
+  if(r.kind==='gallery'){ closeGalleryViewer(); openGalleryEdit(r.id); return; }
+  closeGalleryViewer();
+  if(r.kind==='sheet') openSheetEditor(r.id);
+  else if(r.kind==='quote') openQuoteEditor(r.id);
+  else if(r.kind==='invoice') openInvoiceEditor(r.id);
+  else if(r.kind==='staff') openStaff(r.id);
+  else if(r.kind==='project' && r.id) openProject(r.id);
+  else if(r.kind==='stock') openStockItem(r.id);
+  else if(r.kind==='vendor') openVendor(r.id);
+  else toast('No linked record');
+}
+function deleteGalleryPhoto(){
+  const it = galleryList[galleryIdx]; if(!it || !it.galleryId) return;
+  if(!confirm('Delete this photo?')) return;
+  DB.gallery = DB.gallery.filter(g=>g.id!==it.galleryId);
+  saveDB();
+  closeGalleryViewer();
+  renderGallery();
+  toast('Photo deleted');
+}
+
+/* ----- add / edit site photos ----- */
+function galleryFormFields(g, presetPid){
+  const pid = g ? (g.projectId||'') : (presetPid || (galleryProject!=='all' && galleryProject!=='none' ? galleryProject : ''));
+  return `
+    <label>Project</label>
+    <select id="gl-proj"><option value="">— none —</option>${DB.projects.map(p=>`<option value="${p.id}" ${p.id===pid?'selected':''}>${esc(p.name)}</option>`).join('')}</select>
+    <div class="field-row">
+      <div><label>Type</label><select id="gl-tag">${GALLERY_TAGS.map(t=>`<option ${g&&g.tag===t?'selected':''}>${t}</option>`).join('')}</select></div>
+      <div><label>Date</label><input type="date" id="gl-date" value="${g?g.date:localDateStr()}"></div>
+    </div>
+    <label>Caption</label><input type="text" id="gl-caption" value="${esc(g?g.caption:'')}" placeholder="Optional">`;
+}
+function openGalleryAdd(presetPid){
+  editingGalleryId = null; pendingGalleryPhotos = [];
+  openGeneric(`
+    <div class="modal-head"><h3>Add site photos</h3><button class="close-x" onclick="closeModal('modal-generic')">&times;</button></div>
+    ${galleryFormFields(null, presetPid)}
+    <label>Photos</label>
+    <div class="field-row">
+      <label class="photo-btn" style="flex:1; justify-content:center;">&#128247; Camera
+        <input type="file" accept="image/*" capture="environment" style="display:none" onchange="handleGalleryPhotos(event)">
+      </label>
+      <label class="photo-btn" style="flex:1; justify-content:center;">&#128193; Upload
+        <input type="file" accept="image/*" multiple style="display:none" onchange="handleGalleryPhotos(event)">
+      </label>
+    </div>
+    <div id="gl-photos" style="margin-top:8px;"></div>
+    <div class="actionbar"><button class="btn block" onclick="saveGalleryPhotos()">Save</button></div>
+  `);
+  renderPendingGallery();
+}
+async function handleGalleryPhotos(evt){
+  const files = Array.from(evt.target.files||[]);
+  evt.target.value = '';
+  for(const f of files){ const d = await shrinkImage(f, 1000, 0.65); if(d) pendingGalleryPhotos.push(d); }
+  renderPendingGallery();
+}
+function renderPendingGallery(){
+  const el = document.getElementById('gl-photos');
+  if(!el) return;
+  el.innerHTML = pendingGalleryPhotos.map((ph,i)=>`<span style="position:relative; display:inline-block; margin:0 8px 8px 0;">
+    <img src="${ph}" class="logthumb" style="width:64px; height:64px;">
+    <button class="rc-del" style="position:absolute; top:-8px; right:-8px; background:#fff; border-radius:50%; box-shadow:0 1px 3px rgba(0,0,0,.3);" onclick="pendingGalleryPhotos.splice(${i},1); renderPendingGallery();">&times;</button>
+  </span>`).join('');
+}
+function saveGalleryPhotos(){
+  if(!pendingGalleryPhotos.length){ toast('Add at least one photo'); return; }
+  const base = { projectId: document.getElementById('gl-proj').value, tag: document.getElementById('gl-tag').value,
+    date: document.getElementById('gl-date').value || localDateStr(), caption: document.getElementById('gl-caption').value.trim() };
+  pendingGalleryPhotos.forEach(ph=>DB.gallery.push(Object.assign({ id: uid(), at: Date.now() }, base, { photo: ph })));
+  const n = pendingGalleryPhotos.length;
+  pendingGalleryPhotos = [];
+  saveDB(); closeModal('modal-generic'); toast(n+' photo'+(n===1?'':'s')+' added');
+  refreshGalleryViews();
+}
+function openGalleryEdit(id){
+  const g = DB.gallery.find(x=>x.id===id); if(!g) return;
+  editingGalleryId = id;
+  openGeneric(`
+    <div class="modal-head"><h3>Photo details</h3><button class="close-x" onclick="closeModal('modal-generic')">&times;</button></div>
+    <img src="${g.photo}" style="width:100%; border-radius:8px; max-height:220px; object-fit:contain; background:#eee;">
+    ${galleryFormFields(g)}
+    <div class="actionbar"><button class="btn" onclick="saveGalleryEdit()">Save</button><button class="btn danger" onclick="deleteGalleryById('${id}')">Delete</button></div>
+  `);
+}
+function saveGalleryEdit(){
+  const g = DB.gallery.find(x=>x.id===editingGalleryId); if(!g) return;
+  g.projectId = document.getElementById('gl-proj').value; g.tag = document.getElementById('gl-tag').value;
+  g.date = document.getElementById('gl-date').value || g.date; g.caption = document.getElementById('gl-caption').value.trim();
+  editingGalleryId = null; saveDB(); closeModal('modal-generic'); toast('Saved'); refreshGalleryViews();
+}
+function deleteGalleryById(id){
+  if(!confirm('Delete this photo?')) return;
+  DB.gallery = DB.gallery.filter(g=>g.id!==id);
+  saveDB(); closeModal('modal-generic'); refreshGalleryViews();
+}
+function refreshGalleryViews(){
+  const active = sid => { const e = document.getElementById(sid); return e && e.classList.contains('active'); };
+  if(active('screen-project') && currentProjectId) renderProjectDetail(currentProjectId);
+  else renderGallery();
+}
+function projectPhotoCount(pid){ return galleryItems().filter(it=>it.projectId===pid).length; }
 
 /* ---------- init ---------- */
 goTab('projects');
