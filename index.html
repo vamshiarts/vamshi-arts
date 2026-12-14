@@ -353,6 +353,18 @@
 </div>
 <div class="screen" id="screen-vendor-detail"></div>
 
+<!-- ESTIMATOR -->
+<div class="screen" id="screen-estimates">
+  <div class="section-title"><h2>Cost <b>Estimator</b></h2><button class="btn sm ghost" onclick="goTab('estlib')">Rates &amp; coverage</button></div>
+  <div id="estimateList"></div>
+</div>
+<div class="screen" id="screen-estimate"></div>
+<div class="screen" id="screen-estlib">
+  <button class="btn ghost sm" onclick="goTab('estimates')">&larr; Estimates</button>
+  <div class="section-title"><h2>Rates &amp; <b>coverage</b></h2></div>
+  <div id="estLibBody"></div>
+</div>
+
 <!-- GALLERY -->
 <div class="screen" id="screen-gallery">
   <div class="section-title"><h2>Photo <b>Gallery</b></h2><span class="meta" id="galleryCount" style="margin:0;"></span></div>
@@ -523,6 +535,8 @@ function loadDB(){
       if(!data.bills) data.bills = [];
       if(!data.vendorPayments) data.vendorPayments = [];
       if(!data.gallery) data.gallery = [];
+      if(!data.estimates) data.estimates = [];
+      if(!('estLib' in data)) data.estLib = null;
       return data;
     }
   }catch(e){}
@@ -542,6 +556,8 @@ function loadDB(){
     bills: [],
     vendorPayments: [],
     gallery: [],
+    estimates: [],
+    estLib: null,
     catalog: defaultCatalog(),
     settings: defaultSettings()
   };
@@ -590,6 +606,8 @@ function goTab(tab){
   else if(tab==='quotes'){ document.getElementById('screen-quotes').classList.add('active'); renderQuotesList(); }
   else if(tab==='invoices'){ document.getElementById('screen-invoices').classList.add('active'); renderInvoicesList(); }
   else if(tab==='more'){ document.getElementById('screen-more').classList.add('active'); renderMore(); document.getElementById('fabBtn').style.display='none'; }
+  else if(tab==='estimates'){ document.getElementById('screen-estimates').classList.add('active'); renderEstimates(); }
+  else if(tab==='estlib'){ document.getElementById('screen-estlib').classList.add('active'); renderEstLib(); document.getElementById('fabBtn').style.display='none'; }
   else if(tab==='gallery'){ document.getElementById('screen-gallery').classList.add('active'); renderGallery(); }
   else if(tab==='vendors'){ document.getElementById('screen-vendors').classList.add('active'); renderVendors(); }
   else if(tab==='stock'){ document.getElementById('screen-stock').classList.add('active'); renderStockList(); }
@@ -607,6 +625,7 @@ document.getElementById('fabBtn').addEventListener('click', ()=>{
   else if(currentTab==='stock') openStockItemForm(null);
   else if(currentTab==='vendors') openVendorForm(null);
   else if(currentTab==='gallery') openGalleryAdd();
+  else if(currentTab==='estimates') newEstimate();
 });
 
 /* ---------- PROJECTS ---------- */
@@ -720,6 +739,7 @@ function deleteProject(id){
   DB.expenses = DB.expenses.filter(e=>e.projectId!==id);
   DB.bills.forEach(b=>{ if(b.projectId===id) b.projectId=''; });
   DB.gallery.forEach(g=>{ if(g.projectId===id) g.projectId=''; });
+  DB.estimates.forEach(e=>{ if(e.projectId===id) e.projectId=''; });
   DB.receipts = DB.receipts.filter(r=>r.projectId!==id);
   saveDB();
   goTab('projects');
@@ -828,8 +848,8 @@ function renderSheetEditor(){
     <button class="btn ghost sm" onclick="sheetBackClicked()">&larr; Back</button>
     <div class="sheet-meta">
       <label>Project</label>
-      <select id="se-project" onchange="editingSheet.projectId=this.value">
-        ${projectOptions || '<option value="">No projects — add one first</option>'}
+      <select id="se-project" onchange="projectSelectChanged(this,'sheet')">
+        ${projectOptions || '<option value="">No projects yet</option>'}<option value="__new__">+ New project…</option>
       </select>
       <div class="field-row">
         <div>
@@ -1289,8 +1309,8 @@ function renderQuoteEditor(){
         <div><label>Date</label><input type="date" id="qe-date" value="${q.date}" oninput="editingQuote.date=this.value"></div>
       </div>
       <label>Project / client</label>
-      <select id="qe-project" onchange="editingQuote.projectId=this.value; renderQuoteEditor();">
-        ${projectOptions || '<option value="">No projects — add one first</option>'}
+      <select id="qe-project" onchange="projectSelectChanged(this,'quote')">
+        ${projectOptions || '<option value="">No projects yet</option>'}<option value="__new__">+ New project…</option>
       </select>
       <label>Title / subject</label>
       <input type="text" id="qe-subject" value="${esc(q.subject)}" placeholder="e.g. Painting and Civil works at Model Colony site" oninput="editingQuote.subject=this.value">
@@ -1590,7 +1610,7 @@ const INVOICE_TYPES = [
 ];
 function invoiceTypeMeta(v){ return INVOICE_TYPES.find(t=>t.v===v) || INVOICE_TYPES[0]; }
 
-function invoiceTotals(v){
+function invoiceTotalsBase(v){
   const subtotal = v.items.reduce((sum,it)=>sum + itemTotalQty(it)*(parseFloat(it.rate)||0), 0);
   let discount = 0;
   if(v.discountType==='pct') discount = subtotal * (parseFloat(v.discountVal)||0)/100;
@@ -1658,8 +1678,8 @@ function renderInvoiceEditor(){
         ${INVOICE_TYPES.map(t=>`<option value="${t.v}" ${t.v===v.type?'selected':''}>${t.label}</option>`).join('')}
       </select>
       <label>Project / client</label>
-      <select id="ve-project" onchange="editingInvoice.projectId=this.value; editingInvoice.quoteId=''; renderInvoiceEditor();">
-        ${projectOptions || '<option value="">No projects — add one first</option>'}
+      <select id="ve-project" onchange="projectSelectChanged(this,'invoice')">
+        ${projectOptions || '<option value="">No projects yet</option>'}<option value="__new__">+ New project…</option>
       </select>
       <label>Title / subject</label>
       <input type="text" id="ve-subject" value="${esc(v.subject)}" placeholder="e.g. Painting and Civil works at Model Colony site" oninput="editingInvoice.subject=this.value">
@@ -1847,6 +1867,7 @@ function saveInvoice(){
   const isNew = idx<0;
   if(idx>=0) DB.invoices[idx]=v; else DB.invoices.push(v);
   if(isNew){ DB.settings.nextInvoiceNumber = (DB.settings.nextInvoiceNumber||1) + 1; }
+  syncProjectInvoices(v.projectId);
   saveDB();
   toast('Invoice saved');
   document.getElementById('ve-savedactions').style.display='flex';
@@ -3014,7 +3035,7 @@ function importBackup(evt){
     try{
       const data = JSON.parse(e.target.result);
       if(!confirm('Import this backup? It will replace all current data on this device.')) return;
-      data.staff = data.staff||[]; data.attendance = data.attendance||[]; data.payments = data.payments||[]; data.expenses = data.expenses||[]; data.receipts = data.receipts||[]; data.stockItems = data.stockItems||[]; data.stockMoves = data.stockMoves||[]; data.vendors = data.vendors||[]; data.bills = data.bills||[]; data.vendorPayments = data.vendorPayments||[]; data.gallery = data.gallery||[];
+      data.staff = data.staff||[]; data.attendance = data.attendance||[]; data.payments = data.payments||[]; data.expenses = data.expenses||[]; data.receipts = data.receipts||[]; data.stockItems = data.stockItems||[]; data.stockMoves = data.stockMoves||[]; data.vendors = data.vendors||[]; data.bills = data.bills||[]; data.vendorPayments = data.vendorPayments||[]; data.gallery = data.gallery||[]; data.estimates = data.estimates||[]; if(!('estLib' in data)) data.estLib = null;
       data.invoices = data.invoices||[]; data.catalog = data.catalog||defaultCatalog();
       data.settings = Object.assign(defaultSettings(), data.settings||{});
       DB = data;
@@ -3972,8 +3993,8 @@ function projectLabour(projectId){
 }
 function projectFinance(p){
   ensureProject(p);
-  let invoiced = 0, received = 0;
-  DB.invoices.filter(v=>v.projectId===p.id).forEach(v=>{ const t = invoiceTotals(v); invoiced += t.grand; received += effectiveReceived(v, t); });
+  let invoiced = 0, received = 0, pendingSum = 0;
+  DB.invoices.filter(v=>v.projectId===p.id).forEach(v=>{ const t = invoiceTotals(v); invoiced += t.grand; received += effectiveReceived(v, t); pendingSum += invoiceOutstanding(v); });
   const exps = DB.expenses.filter(e=>e.projectId===p.id);
   const spent = sumBy(exps, e=>num(e.amount));
   const byCat = {};
@@ -3984,7 +4005,8 @@ function projectFinance(p){
   const billsCost = sumBy((DB.bills||[]).filter(b=>b.projectId===p.id), b=>num(b.amount));
   const cost = spent + labour + stockCost + billsCost;
   const contract = num(p.contractValue), budget = num(p.costBudget);
-  return { invoiced, received, pending: Math.max(0, invoiced-received), spent, byCat, labour, labourRows, stockCost, billsCost, cost,
+  const heldPool = projectAllocation(p.id).pool;
+  return { invoiced, received: received + heldPool, advanceHeld: heldPool, pending: pendingSum, spent, byCat, labour, labourRows, stockCost, billsCost, cost,
            contract, profit: contract-cost, margin: contract>0 ? (contract-cost)/contract*100 : null,
            budget, budgetUsed: budget>0 ? cost/budget*100 : null };
 }
@@ -4118,6 +4140,7 @@ function projectControlHTML(p){
         <div class="trow"><span>Contract value (ex-GST)</span><span class="num">${f.contract?money(f.contract):'<span style="color:var(--ink-soft);">not set</span>'}</span></div>
         <div class="trow"><span>Invoiced (incl. GST)</span><span class="num">${money(f.invoiced)}</span></div>
         <div class="trow"><span>Received</span><span class="num">${money(f.received)}</span></div>
+        ${f.advanceHeld>0.005?`<div class="trow"><span>&nbsp;&nbsp;of which advance held</span><span class="num">${money(f.advanceHeld)}</span></div>`:''}
         <div class="trow"><span><b>To collect</b></span><span class="num" style="${f.pending>0?'color:var(--red);':''} font-weight:700;">${money(f.pending)}</span></div>
       </div>
       <div class="divider" style="margin:10px 0;"></div>
@@ -4132,6 +4155,10 @@ function projectControlHTML(p){
       ${f.contract?'':`<div class="hint">Set the contract value in <b>Edit plan</b> to see profit.</div>`}
       ${bar}
     </div>
+
+    ${projectReceiptsSectionHTML(p)}
+
+    ${projectEstimatesSectionHTML(p)}
 
     <div class="section-title"><h2>Spending</h2><button class="btn sm yellow" onclick="openExpense('${p.id}')">+ Add expense</button></div>
     ${cats.length?`<div class="chips" style="padding-bottom:6px;">${cats.map(c=>`<span class="chip" style="cursor:default;">${esc(c)} ${money(f.byCat[c])}</span>`).join('')}</div>`:''}
@@ -4349,22 +4376,6 @@ function invoiceStatusLabel(v){
   if(v.status==='sent') return { text:'Sent', cls:'sent' };
   return { text:'Draft', cls:'draft' };
 }
-function syncInvoiceStatus(id){
-  const inv = DB.invoices.find(v=>v.id===id);
-  if(!inv) return;
-  const t = invoiceTotals(inv);
-  if(t.grand > 0 && t.received >= t.grand - 0.005) inv.status = 'paid';
-  else if(inv.status==='paid') inv.status = 'sent';
-  saveDB();
-  if(typeof editingInvoice!=='undefined' && editingInvoice && editingInvoice.id===id) editingInvoice.status = inv.status;
-}
-function refreshInvoiceViews(id){
-  const active = sid => { const e = document.getElementById(sid); return e && e.classList.contains('active'); };
-  if(active('screen-invoice-editor') && editingInvoice && editingInvoice.id===id) renderInvoiceEditor();
-  else if(active('screen-project') && currentProjectId) renderProjectDetail(currentProjectId);
-  else renderInvoicesList();
-}
-
 /* ----- invoice list: collections summary, filters, cards ----- */
 function setInvoiceFilter(v){ invoiceFilter = v; renderInvoicesList(); }
 function invoiceCardHTML(v, withActions){
@@ -4391,26 +4402,6 @@ function invoiceCardHTML(v, withActions){
       <button class="btn sm ghost" style="flex:1;" onclick="event.stopPropagation(); openReminder('${v.id}')">WhatsApp reminder</button>
     </div>`:''}
   </div>`;
-}
-function receiptsLedgerHTML(){
-  const rs = [...(DB.receipts||[])].sort((a,b)=>b.date.localeCompare(a.date));
-  if(!rs.length) return `<div class="empty"><b>No payments recorded yet</b>Open an invoice and tap + Record payment, or use the button on a pending invoice.</div>`;
-  const groups = {};
-  rs.forEach(r=>{ (groups[r.date.slice(0,7)] = groups[r.date.slice(0,7)] || []).push(r); });
-  return Object.keys(groups).sort().reverse().map(ym=>{
-    const list = groups[ym];
-    return `<div class="section-title"><h2>${monthLabel(ym)}</h2><b class="num">${money(sumBy(list, r=>num(r.amount)))}</b></div>` + list.map(r=>{
-      const inv = DB.invoices.find(v=>v.id===r.invoiceId);
-      return `<div class="card" style="padding:10px 12px;"><div class="row">
-        <div style="min-width:0;">
-          <div class="title" style="font-size:15px;">${money(num(r.amount))} ${r.mode?`<span class="tag">${esc(r.mode)}</span>`:''}</div>
-          <div class="meta">${fmtDay(r.date)} &middot; ${inv?esc(inv.number)+' &middot; '+projectName(inv.projectId):'(invoice removed)'}${r.ref?' &middot; Ref '+esc(r.ref):''}${r.note?' &middot; '+esc(r.note):''}</div>
-          ${(r.proofs&&r.proofs.length)?`<div style="margin-top:6px;">${r.proofs.map((ph,i)=>`<img class="logthumb" src="${ph}" onclick="viewReceiptProof('${r.id}',${i})"> `).join('')}</div>`:''}
-        </div>
-        ${inv?`<button class="btn sm ghost" onclick="openReceipt('${inv.id}','${r.id}')">Edit</button>`:''}
-      </div></div>`;
-    }).join('');
-  }).join('');
 }
 function renderInvoicesList(){
   const el = document.getElementById('invoicesList');
@@ -4447,59 +4438,7 @@ function renderInvoicesList(){
 }
 
 /* ----- payments section inside the invoice editor ----- */
-function receiptsSectionHTML(v){
-  const saved = !!DB.invoices.find(x=>x.id===v.id);
-  const rs = receiptsFor(v.id).sort((a,b)=>b.date.localeCompare(a.date));
-  return `
-    <div class="section-title"><h2>Payments <b>received</b></h2>${saved?`<button class="btn sm yellow" onclick="openReceipt('${v.id}')">+ Record</button>`:''}</div>
-    ${!saved ? `<div class="hint">Save the invoice first, then record each payment you receive against it.</div>`
-      : (rs.length ? rs.map(r=>`<div class="card" style="padding:10px 12px;"><div class="row">
-          <div style="min-width:0;">
-            <div class="title" style="font-size:15px;">${money(num(r.amount))} ${r.mode?`<span class="tag">${esc(r.mode)}</span>`:''}</div>
-            <div class="meta">${fmtDay(r.date)}${r.ref?' &middot; Ref '+esc(r.ref):''}${r.note?' &middot; '+esc(r.note):''}</div>
-            ${(r.proofs&&r.proofs.length)?`<div style="margin-top:6px;">${r.proofs.map((ph,i)=>`<img class="logthumb" src="${ph}" onclick="viewReceiptProof('${r.id}',${i})"> `).join('')}</div>`:''}
-          </div>
-          <div style="display:flex; gap:2px; align-items:center;">
-            <button class="btn sm ghost" onclick="openReceipt('${v.id}','${r.id}')">Edit</button>
-            <button class="rc-del" onclick="deleteReceipt('${r.id}')">&times;</button>
-          </div>
-        </div></div>`).join('') : `<div class="empty" style="padding:16px;">No payments recorded against this invoice yet.</div>`)}
-    ${saved && invoiceOutstanding(v)>0.005 ? `<button class="btn ghost block" style="margin-top:6px;" onclick="openReminder('${v.id}')">WhatsApp payment reminder</button>` : ''}`;
-}
-
 /* ----- record / edit a payment (with proof via camera or upload) ----- */
-function openReceipt(invoiceId, receiptId){
-  const inv = DB.invoices.find(v=>v.id===invoiceId);
-  if(!inv){ toast('Save the invoice first'); return; }
-  const r = receiptId ? DB.receipts.find(x=>x.id===receiptId) : null;
-  editingReceiptId = receiptId || null;
-  pendingRcptProofs = (r && r.proofs) ? r.proofs.slice() : [];
-  const bal = Math.round(invoiceOutstanding(inv)*100)/100;
-  openGeneric(`
-    <div class="modal-head"><h3>${r?'Edit':'Record'} payment</h3><button class="close-x" onclick="closeModal('modal-generic')">&times;</button></div>
-    <div class="meta" style="margin-bottom:6px;">${esc(inv.number)} &middot; ${projectName(inv.projectId)}${r?'':' &middot; balance '+money(bal)}</div>
-    <div class="field-row">
-      <div><label>Date</label><input type="date" id="rc-date" value="${r?r.date:localDateStr()}"></div>
-      <div><label>Amount (\u20B9)</label><input type="number" step="0.01" id="rc-amount" inputmode="decimal" value="${r?r.amount:(bal>0?bal:'')}"></div>
-    </div>
-    <label>Mode</label>
-    <select id="rc-mode">${PAY_MODES.map(m=>`<option ${r&&r.mode===m?'selected':''}>${m}</option>`).join('')}</select>
-    <label>Reference (UTR / cheque no.)</label><input type="text" id="rc-ref" value="${esc(r?r.ref:'')}" placeholder="Optional">
-    <label>Note</label><input type="text" id="rc-note" value="${esc(r?r.note:'')}" placeholder="Optional">
-    <label>Proof (screenshot, cheque photo, receipt)</label>
-    <div class="field-row">
-      <label class="photo-btn" style="flex:1; justify-content:center;">&#128247; Camera
-        <input type="file" accept="image/*" capture="environment" style="display:none" onchange="handleReceiptProof(event)">
-      </label>
-      <label class="photo-btn" style="flex:1; justify-content:center;">&#128193; Upload
-        <input type="file" accept="image/*" multiple style="display:none" onchange="handleReceiptProof(event)">
-      </label>
-    </div>
-    <div id="rc-proofs" style="margin-top:8px;"></div>
-    <div class="actionbar"><button class="btn block" onclick="saveReceipt('${invoiceId}')">Save</button></div>
-  `);
-  renderPendingRcptProofs();
-}
 async function handleReceiptProof(evt){
   const files = Array.from(evt.target.files||[]);
   evt.target.value = '';
@@ -4513,37 +4452,6 @@ function renderPendingRcptProofs(){
     <img src="${ph}" class="logthumb" style="width:64px; height:64px;">
     <button class="rc-del" style="position:absolute; top:-8px; right:-8px; background:#fff; border-radius:50%; box-shadow:0 1px 3px rgba(0,0,0,.3);" onclick="pendingRcptProofs.splice(${i},1); renderPendingRcptProofs();">&times;</button>
   </span>`).join('');
-}
-function saveReceipt(invoiceId){
-  const inv = DB.invoices.find(v=>v.id===invoiceId);
-  if(!inv) return;
-  const amount = num(document.getElementById('rc-amount').value);
-  if(amount<=0){ toast('Enter the amount received'); return; }
-  const existing = editingReceiptId ? DB.receipts.find(x=>x.id===editingReceiptId) : null;
-  const others = invoiceTotals(inv).grand - (invoiceTotals(inv).received - (existing ? num(existing.amount) : 0));
-  if(amount > others + 0.005 && !confirm('This is more than the balance due ('+money(Math.max(0,others))+'). Record it anyway?')) return;
-  const data = {
-    date: document.getElementById('rc-date').value || localDateStr(),
-    amount, mode: document.getElementById('rc-mode').value,
-    ref: document.getElementById('rc-ref').value.trim(),
-    note: document.getElementById('rc-note').value.trim(),
-    proofs: pendingRcptProofs.slice()
-  };
-  if(existing) Object.assign(existing, data);
-  else DB.receipts.push(Object.assign({ id: uid(), invoiceId, projectId: inv.projectId }, data));
-  editingReceiptId = null; pendingRcptProofs = [];
-  syncInvoiceStatus(invoiceId);
-  closeModal('modal-generic');
-  refreshInvoiceViews(invoiceId);
-  toast(inv.status==='paid' ? 'Saved — invoice fully paid' : 'Payment recorded');
-}
-function deleteReceipt(id){
-  const r = DB.receipts.find(x=>x.id===id);
-  if(!r || !confirm('Delete this payment entry?')) return;
-  DB.receipts = DB.receipts.filter(x=>x.id!==id);
-  syncInvoiceStatus(r.invoiceId);
-  saveDB();
-  refreshInvoiceViews(r.invoiceId);
 }
 function viewReceiptProof(id, idx){
   const r = DB.receipts.find(x=>x.id===id);
@@ -4570,16 +4478,6 @@ function markInvoicePaid(){
   renderInvoiceEditor();
   toast('Marked as paid');
 }
-function deleteInvoiceFromEditor(){
-  if(!confirm('Delete this invoice (and the payments recorded against it)?')) return;
-  const id = editingInvoice.id;
-  DB.invoices = DB.invoices.filter(x=>x.id!==id);
-  DB.receipts = DB.receipts.filter(r=>r.invoiceId!==id);
-  saveDB();
-  goTab('invoices');
-  toast('Invoice deleted');
-}
-
 /* ----- WhatsApp payment reminder ----- */
 function waNumber(raw){
   let d = String(raw||'').replace(/\D/g,'');
@@ -5069,7 +4967,7 @@ function saveMove(){
 }
 
 /* ============ INSTALLABLE APP (PWA) ============ */
-const APP_VERSION = '3 (2026-12-10)';   // shown in Settings so you can confirm an update arrived
+const APP_VERSION = '5 (2026-12-14)';   // shown in Settings so you can confirm an update arrived
 let deferredInstall = null;
 function isStandalone(){
   try{ return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || !!navigator.standalone; }catch(e){ return false; }
@@ -5155,6 +5053,9 @@ function payablesSummary(){
 function renderMore(){
   const ps = payablesSummary();
   document.getElementById('moreList').innerHTML = `
+    <div class="card tap" onclick="goTab('estimates')"><div class="row">
+      <div><div class="title">Estimator</div><div class="meta">${DB.estimates.length} estimate${DB.estimates.length===1?'':'s'} &middot; materials, coverage, labour, tools and consumables &rarr; cost and price</div></div>
+      <div class="chev">&rsaquo;</div></div></div>
     <div class="card tap" onclick="goTab('vendors')"><div class="row">
       <div><div class="title">Vendors &amp; payables</div><div class="meta">${DB.vendors.length} vendor${DB.vendors.length===1?'':'s'} &middot; to pay <b>${money(ps.toPay)}</b>${ps.overdue>0.005?' &middot; <span style="color:var(--red);">overdue '+money(ps.overdue)+'</span>':''}</div></div>
       <div class="chev">&rsaquo;</div></div></div>
@@ -5619,7 +5520,7 @@ function galleryItems(){
     add(b, 'spend', e.category+' '+money(num(e.amount))+(e.vendor?' — '+e.vendor:''), e.date, e.projectId, {kind:'project', id:e.projectId})));
   (DB.receipts||[]).forEach(r=>{
     const inv = DB.invoices.find(v=>v.id===r.invoiceId);
-    (r.proofs||[]).forEach(ph=>add(ph, 'received', (inv?inv.number:'Invoice')+' — '+money(num(r.amount)), r.date, r.projectId, {kind:'invoice', id:r.invoiceId}));
+    (r.proofs||[]).forEach(ph=>add(ph, 'received', (inv?inv.number:'Advance')+' — '+money(num(r.amount)), r.date, r.projectId, r.invoiceId?{kind:'invoice', id:r.invoiceId}:{kind:'project', id:r.projectId}));
   });
   (DB.stockMoves||[]).forEach(m=>{
     const it = DB.stockItems.find(x=>x.id===m.itemId);
@@ -5839,7 +5740,801 @@ function refreshGalleryViews(){
 }
 function projectPhotoCount(pid){ return galleryItems().filter(it=>it.projectId===pid).length; }
 
+/* ============ PROJECT PAYMENTS: advances / part-payments recorded on the project ============ */
+const RCPT_PURPOSES = ['Advance','Part payment','Final payment','Other'];
+
+/* Invoice totals now also count advance recorded on the project (applied to invoices oldest-first). */
+function invoiceTotals(v){
+  const t = invoiceTotalsBase(v);
+  const applied = advanceApplied(v);
+  if(applied > 0){ t.received += applied; t.balanceDue = Math.max(0, t.grand - t.received); }
+  t.advanceApplied = applied;
+  return t;
+}
+/* Project advance (receipts with no invoice) is applied to the project's invoices, oldest first.
+   'override' is the invoice being edited, which may not be saved yet. */
+function projectAllocation(projectId, override){
+  const list = DB.invoices.filter(x=>x.projectId===projectId && !(override && x.id===override.id));
+  if(override && override.projectId===projectId) list.push(override);
+  list.sort((a,b)=>(a.date||'').localeCompare(b.date||'') || (a.createdAt||0)-(b.createdAt||0));
+  let pool = (DB.receipts||[]).filter(r=>!r.invoiceId && r.projectId===projectId).reduce((s,r)=>s+(parseFloat(r.amount)||0), 0);
+  const applied = {};
+  list.forEach(x=>{
+    const b = invoiceTotalsBase(x);
+    const need = Math.max(0, b.grand - b.received);
+    const use = Math.min(pool, need);
+    applied[x.id] = use; pool -= use;
+  });
+  return { applied, pool: Math.max(0, pool) };
+}
+function advanceApplied(v){ return projectAllocation(v.projectId, v).applied[v.id] || 0; }
+
+/* Invoices that were simply marked Paid in older versions have no payment record — make that explicit once,
+   so project advances are never wrongly used up on them. */
+function migrateLegacyPaid(){
+  let changed = false;
+  DB.invoices.forEach(v=>{
+    if(v.status!=='paid') return;
+    const b = invoiceTotalsBase(v);
+    if(b.grand>0 && b.received < b.grand-0.005){ v.amountReceived = (parseFloat(v.amountReceived)||0) + (b.grand-b.received); changed = true; }
+  });
+  if(changed) saveDB();
+}
+function syncInvoiceStatus(id){
+  const inv = DB.invoices.find(v=>v.id===id);
+  if(!inv) return;
+  const t = invoiceTotals(inv);
+  if(t.grand > 0 && t.received >= t.grand - 0.005) inv.status = 'paid';
+  else if(inv.status==='paid') inv.status = 'sent';
+  saveDB();
+  if(typeof editingInvoice!=='undefined' && editingInvoice && editingInvoice.id===id) editingInvoice.status = inv.status;
+}
+function syncProjectInvoices(projectId){
+  DB.invoices.filter(v=>v.projectId===projectId).forEach(v=>syncInvoiceStatus(v.id));
+}
+function refreshReceiptViews(projectId){
+  const active = sid => { const e = document.getElementById(sid); return e && e.classList.contains('active'); };
+  if(active('screen-invoice-editor') && editingInvoice && editingInvoice.projectId===projectId) renderInvoiceEditor();
+  else if(active('screen-project') && currentProjectId) renderProjectDetail(currentProjectId);
+  else renderInvoicesList();
+}
+function refreshInvoiceViews(id){
+  const inv = DB.invoices.find(v=>v.id===id);
+  refreshReceiptViews(inv ? inv.projectId : (editingInvoice ? editingInvoice.projectId : ''));
+}
+
+/* ----- record / edit a payment: advance on the project, or against a specific invoice ----- */
+function openReceipt(invoiceId, receiptId){
+  const inv = DB.invoices.find(v=>v.id===invoiceId);
+  if(!inv){ toast('Save the invoice first'); return; }
+  openProjectReceipt(inv.projectId, receiptId, invoiceId);
+}
+function openProjectReceipt(projectId, receiptId, presetInvoiceId){
+  const r = receiptId ? DB.receipts.find(x=>x.id===receiptId) : null;
+  editingReceiptId = receiptId || null;
+  pendingRcptProofs = (r && r.proofs) ? r.proofs.slice() : [];
+  const invId = r ? (r.invoiceId||'') : (presetInvoiceId||'');
+  const invoices = DB.invoices.filter(v=>v.projectId===projectId).sort((a,b)=>(a.date||'').localeCompare(b.date||''));
+  const options = invoices.filter(v=>invoiceOutstanding(v)>0.005 || v.id===invId)
+    .map(v=>`<option value="${v.id}" ${v.id===invId?'selected':''}>${esc(v.number)} — due ${money(invoiceOutstanding(v))}</option>`).join('');
+  const sel = invId ? invoices.find(v=>v.id===invId) : null;
+  const prefill = r ? r.amount : (sel ? (Math.round(invoiceOutstanding(sel)*100)/100 || '') : '');
+  const purpose = r ? (r.purpose || (r.invoiceId?'Part payment':'Advance')) : (invId ? 'Part payment' : 'Advance');
+  openGeneric(`
+    <div class="modal-head"><h3>${r?'Edit':'Record'} payment received</h3><button class="close-x" onclick="closeModal('modal-generic')">&times;</button></div>
+    <div class="meta" style="margin-bottom:6px;">${esc(projectName(projectId))}</div>
+    <label>Against</label>
+    <select id="rc-invoice" onchange="prInvoiceChanged()"><option value="">Advance / on account (no invoice yet)</option>${options}</select>
+    <div class="hint" style="margin-top:4px;">Advance is kept on the project and applied to its invoices automatically, oldest first.</div>
+    <div class="field-row">
+      <div><label>Date</label><input type="date" id="rc-date" value="${r?r.date:localDateStr()}"></div>
+      <div><label>Amount (\u20B9)</label><input type="number" step="0.01" id="rc-amount" inputmode="decimal" value="${prefill}"></div>
+    </div>
+    <label>Purpose</label>
+    <select id="rc-purpose">${RCPT_PURPOSES.map(x=>`<option ${x===purpose?'selected':''}>${x}</option>`).join('')}</select>
+    <label>Mode</label>
+    <select id="rc-mode">${PAY_MODES.map(m=>`<option ${r&&r.mode===m?'selected':''}>${m}</option>`).join('')}</select>
+    <label>Reference (UTR / cheque no.)</label><input type="text" id="rc-ref" value="${esc(r?r.ref:'')}" placeholder="Optional">
+    <label>Note</label><input type="text" id="rc-note" value="${esc(r?r.note:'')}" placeholder="Optional">
+    <label>Proof (screenshot, cheque photo, receipt)</label>
+    <div class="field-row">
+      <label class="photo-btn" style="flex:1; justify-content:center;">&#128247; Camera
+        <input type="file" accept="image/*" capture="environment" style="display:none" onchange="handleReceiptProof(event)">
+      </label>
+      <label class="photo-btn" style="flex:1; justify-content:center;">&#128193; Upload
+        <input type="file" accept="image/*" multiple style="display:none" onchange="handleReceiptProof(event)">
+      </label>
+    </div>
+    <div id="rc-proofs" style="margin-top:8px;"></div>
+    <div class="actionbar"><button class="btn block" onclick="saveProjectReceipt('${projectId}')">Save</button></div>
+  `);
+  renderPendingRcptProofs();
+}
+function prInvoiceChanged(){
+  if(editingReceiptId) return;
+  const id = document.getElementById('rc-invoice').value;
+  const inv = DB.invoices.find(v=>v.id===id);
+  document.getElementById('rc-amount').value = inv ? (Math.round(invoiceOutstanding(inv)*100)/100 || '') : '';
+  const p = document.getElementById('rc-purpose');
+  if(p && (p.value==='Advance' || p.value==='Part payment')) p.value = inv ? 'Part payment' : 'Advance';
+}
+function saveProjectReceipt(projectId){
+  const amount = num(document.getElementById('rc-amount').value);
+  if(amount<=0){ toast('Enter the amount received'); return; }
+  const invoiceId = document.getElementById('rc-invoice').value;
+  const existing = editingReceiptId ? DB.receipts.find(x=>x.id===editingReceiptId) : null;
+  if(invoiceId){
+    const inv = DB.invoices.find(v=>v.id===invoiceId);
+    const owed = invoiceTotals(inv).balanceDue + (existing && existing.invoiceId===invoiceId ? num(existing.amount) : 0);
+    if(amount > owed + 0.005 && !confirm('This is more than the balance due ('+money(Math.max(0,owed))+'). Record it anyway?')) return;
+  }
+  const data = {
+    projectId, invoiceId,
+    purpose: document.getElementById('rc-purpose').value,
+    date: document.getElementById('rc-date').value || localDateStr(),
+    amount, mode: document.getElementById('rc-mode').value,
+    ref: document.getElementById('rc-ref').value.trim(),
+    note: document.getElementById('rc-note').value.trim(),
+    proofs: pendingRcptProofs.slice()
+  };
+  if(existing) Object.assign(existing, data);
+  else DB.receipts.push(Object.assign({ id: uid() }, data));
+  editingReceiptId = null; pendingRcptProofs = [];
+  syncProjectInvoices(projectId);
+  saveDB();
+  closeModal('modal-generic');
+  refreshReceiptViews(projectId);
+  toast(invoiceId ? 'Payment recorded' : 'Advance recorded on the project');
+}
+function deleteReceipt(id){
+  const r = DB.receipts.find(x=>x.id===id);
+  if(!r || !confirm('Delete this payment entry?')) return;
+  const inv = DB.invoices.find(v=>v.id===r.invoiceId);
+  const pid = r.projectId || (inv ? inv.projectId : '');
+  DB.receipts = DB.receipts.filter(x=>x.id!==id);
+  syncProjectInvoices(pid);
+  saveDB();
+  refreshReceiptViews(pid);
+}
+function deleteInvoiceFromEditor(){
+  if(!confirm('Delete this invoice (and the payments recorded against it)?')) return;
+  const id = editingInvoice.id, pid = editingInvoice.projectId;
+  DB.invoices = DB.invoices.filter(x=>x.id!==id);
+  DB.receipts = DB.receipts.filter(r=>r.invoiceId!==id);
+  syncProjectInvoices(pid);
+  saveDB();
+  goTab('invoices');
+  toast('Invoice deleted');
+}
+
+/* ----- lists ----- */
+function receiptsLedgerHTML(){
+  const rs = [...(DB.receipts||[])].sort((a,b)=>b.date.localeCompare(a.date));
+  if(!rs.length) return `<div class="empty"><b>No payments recorded yet</b>Record an advance on a project, or a payment on an invoice.</div>`;
+  const groups = {};
+  rs.forEach(r=>{ (groups[r.date.slice(0,7)] = groups[r.date.slice(0,7)] || []).push(r); });
+  return Object.keys(groups).sort().reverse().map(ym=>{
+    const list = groups[ym];
+    return `<div class="section-title"><h2>${monthLabel(ym)}</h2><b class="num">${money(sumBy(list, r=>num(r.amount)))}</b></div>` + list.map(r=>{
+      const inv = DB.invoices.find(v=>v.id===r.invoiceId);
+      const pid = r.projectId || (inv ? inv.projectId : '');
+      return `<div class="card" style="padding:10px 12px;"><div class="row">
+        <div style="min-width:0;">
+          <div class="title" style="font-size:15px;">${money(num(r.amount))} ${r.mode?`<span class="tag">${esc(r.mode)}</span>`:''} ${r.invoiceId?'':'<span class="tag draft">Advance</span>'}</div>
+          <div class="meta">${fmtDay(r.date)} &middot; ${inv?esc(inv.number)+' &middot; ':(r.invoiceId?'(invoice removed) &middot; ':'')}${projectName(pid)}${r.ref?' &middot; Ref '+esc(r.ref):''}${r.note?' &middot; '+esc(r.note):''}</div>
+          ${(r.proofs&&r.proofs.length)?`<div style="margin-top:6px;">${r.proofs.map((ph,i)=>`<img class="logthumb" src="${ph}" onclick="viewReceiptProof('${r.id}',${i})"> `).join('')}</div>`:''}
+        </div>
+        <button class="btn sm ghost" onclick="openProjectReceipt('${pid}','${r.id}')">Edit</button>
+      </div></div>`;
+    }).join('');
+  }).join('');
+}
+function receiptsSectionHTML(v){
+  const saved = !!DB.invoices.find(x=>x.id===v.id);
+  const rs = receiptsFor(v.id).sort((a,b)=>b.date.localeCompare(a.date));
+  const tt = invoiceTotals(v);
+  return `
+    <div class="section-title"><h2>Payments <b>received</b></h2>${saved?`<button class="btn sm yellow" onclick="openReceipt('${v.id}')">+ Record</button>`:''}</div>
+    ${!saved ? `<div class="hint">Save the invoice first, then record each payment you receive against it.</div>`
+      : (rs.length ? rs.map(r=>`<div class="card" style="padding:10px 12px;"><div class="row">
+          <div style="min-width:0;">
+            <div class="title" style="font-size:15px;">${money(num(r.amount))} ${r.mode?`<span class="tag">${esc(r.mode)}</span>`:''}</div>
+            <div class="meta">${fmtDay(r.date)}${r.ref?' &middot; Ref '+esc(r.ref):''}${r.note?' &middot; '+esc(r.note):''}</div>
+            ${(r.proofs&&r.proofs.length)?`<div style="margin-top:6px;">${r.proofs.map((ph,i)=>`<img class="logthumb" src="${ph}" onclick="viewReceiptProof('${r.id}',${i})"> `).join('')}</div>`:''}
+          </div>
+          <div style="display:flex; gap:2px; align-items:center;">
+            <button class="btn sm ghost" onclick="openReceipt('${v.id}','${r.id}')">Edit</button>
+            <button class="rc-del" onclick="deleteReceipt('${r.id}')">&times;</button>
+          </div>
+        </div></div>`).join('') : `<div class="empty" style="padding:16px;">No payments recorded against this invoice yet.</div>`)}
+    ${tt.advanceApplied>0.005 ? `<div class="hint"><b>${money(tt.advanceApplied)}</b> of advance recorded on the project has been applied to this invoice.</div>` : ''}
+    ${saved && invoiceOutstanding(v)>0.005 ? `<button class="btn ghost block" style="margin-top:6px;" onclick="openReminder('${v.id}')">WhatsApp payment reminder</button>` : ''}`;
+}
+
+/* ----- project page: payments received (advance, part payments) ----- */
+function projectReceiptsSectionHTML(p){
+  const rs = (DB.receipts||[]).filter(r=>r.projectId===p.id).sort((a,b)=>b.date.localeCompare(a.date));
+  const alloc = projectAllocation(p.id);
+  const total = sumBy(rs, r=>num(r.amount));
+  return `
+    <div class="section-title"><h2>Payments <b>received</b></h2><button class="btn sm yellow" onclick="openProjectReceipt('${p.id}')">+ Record</button></div>
+    ${rs.length ? `<div class="card" style="padding:8px 12px;">
+        <div class="trow"><span>Recorded so far</span><span class="num">${money(total)}</span></div>
+        ${alloc.pool>0.005?`<div class="trow"><span>Advance held (not yet used on an invoice)</span><span class="num">${money(alloc.pool)}</span></div>`:''}
+      </div>` : ''}
+    ${rs.length ? rs.map(r=>{
+      const inv = DB.invoices.find(v=>v.id===r.invoiceId);
+      return `<div class="card" style="padding:10px 12px;"><div class="row">
+        <div style="min-width:0;">
+          <div class="title" style="font-size:15px;">${money(num(r.amount))} <span class="tag ${r.invoiceId?'sent':'draft'}">${esc(r.purpose||(r.invoiceId?'Part payment':'Advance'))}</span> ${r.mode?`<span class="tag">${esc(r.mode)}</span>`:''}</div>
+          <div class="meta">${fmtDay(r.date)}${inv?' &middot; '+esc(inv.number):' &middot; on account'}${r.ref?' &middot; Ref '+esc(r.ref):''}${r.note?' &middot; '+esc(r.note):''}</div>
+          ${(r.proofs&&r.proofs.length)?`<div style="margin-top:6px;">${r.proofs.map((ph,i)=>`<img class="logthumb" src="${ph}" onclick="viewReceiptProof('${r.id}',${i})"> `).join('')}</div>`:''}
+        </div>
+        <div style="display:flex; gap:2px; align-items:center;">
+          <button class="btn sm ghost" onclick="openProjectReceipt('${p.id}','${r.id}')">Edit</button>
+          <button class="rc-del" onclick="deleteReceipt('${r.id}')">&times;</button>
+        </div>
+      </div></div>`;
+    }).join('') : `<div class="empty" style="padding:16px;">No payments recorded yet — add the advance you received, or a part payment.</div>`}
+    <div class="hint">Advance and part payments recorded here are applied to this project's invoices automatically (oldest first), so each invoice shows what is still due.</div>`;
+}
+
+/* ----- "+ New project" inside the Survey / Quote / Invoice project drop-downs ----- */
+function openQuickProject(kind){
+  quickProjectKind = kind;
+  openGeneric(`
+    <div class="modal-head"><h3>New project</h3><button class="close-x" onclick="closeModal('modal-generic')">&times;</button></div>
+    <label>Project / site name</label><input type="text" id="qp-name" placeholder="e.g. Spectrum Olympiad School — Lab signage">
+    <label>Client name</label><input type="text" id="qp-client" placeholder="Client / contact person">
+    <label>Phone</label><input type="tel" id="qp-phone" placeholder="10-digit mobile">
+    <label>Site address</label><textarea id="qp-address" placeholder="Site address"></textarea>
+    <div class="actionbar"><button class="btn block" onclick="saveQuickProject()">Save and use</button></div>
+  `);
+}
+/* ============ ESTIMATOR: materials, coverage, labour, tools & consumables -> cost and selling price ============ */
+let editingEstimate = null, estLibTab = 'materials';
+function r2(n){ return Math.round((+n||0)*100)/100; }
+
+/* Typical starting values — rates and coverage vary by brand and supplier, so they are all editable. */
+function defaultEstLib(){
+  const M = (id,name,category,unit,coverage,wastage,pack,rate)=>({ id,name,category,unit,coverage,wastage,pack,rate });
+  const T = (id,name,category,productivity,consumablesPct,components)=>({ id,name,category,productivity,consumablesPct,components });
+  const C = (materialId,coats)=>({ materialId, coats });
+  const X = (id,name,kind,unit,rate,perDay,qty)=>({ id,name,kind,unit,rate,perDay,qty });
+  return {
+    materials: [
+      M('putty','Wall putty (white cement / acrylic)','Painting','Kg',18,5,20,30),
+      M('prim_int','Interior primer (water based)','Painting','Ltr',120,5,4,170),
+      M('emul_int_e','Interior emulsion — economy','Painting','Ltr',120,5,4,250),
+      M('emul_int_p','Interior emulsion — premium','Painting','Ltr',130,5,4,380),
+      M('prim_ext','Exterior primer','Painting','Ltr',110,5,4,220),
+      M('emul_ext','Exterior emulsion','Painting','Ltr',100,5,4,420),
+      M('prim_metal','Metal primer (red oxide / zinc)','Painting','Ltr',100,5,1,260),
+      M('enamel','Synthetic enamel paint','Painting','Ltr',90,5,1,380),
+      M('prim_wood','Wood primer','Painting','Ltr',100,5,1,250),
+      M('texture','Texture paint','Painting','Kg',7,8,20,60),
+      M('cement','Cement (OPC, 50 kg bag)','Civil','Bag',100,5,1,380),
+      M('sand','River sand / M-sand','Civil','Cft',24,8,0,60),
+      M('acp','ACP sheet 4x8 ft (3 mm)','Signage','Sheet',32,12,1,2800),
+      M('flex','Flex / banner media','Signage','Sq.ft',1,8,0,9),
+      M('msframe','MS pipe frame (per sq.ft of board)','Signage','Sq.ft',1,5,0,45)
+    ],
+    templates: [
+      T('int_new','Interior walls — new (putty, primer, 2 coats emulsion)','Painting',110,6,[C('putty',2),C('prim_int',1),C('emul_int_p',2)]),
+      T('int_repaint','Interior walls — repaint (primer, 2 coats emulsion)','Painting',200,5,[C('prim_int',1),C('emul_int_e',2)]),
+      T('ceiling','Ceiling — 2 coats emulsion','Painting',150,5,[C('emul_int_e',2)]),
+      T('ext_wall','Exterior walls (primer, 2 coats exterior emulsion)','Painting',160,6,[C('prim_ext',1),C('emul_ext',2)]),
+      T('metal','Metal gate / grill (primer, 2 coats enamel)','Painting',80,8,[C('prim_metal',1),C('enamel',2)]),
+      T('wood','Wood door / furniture (primer, 2 coats enamel)','Painting',70,8,[C('prim_wood',1),C('enamel',2)]),
+      T('texture','Texture finish (primer + texture paint)','Painting',60,6,[C('prim_ext',1),C('texture',1)]),
+      T('plaster','Cement plaster 12 mm (1:4)','Civil',60,3,[C('cement',1),C('sand',1)]),
+      T('acp','ACP cladding with MS frame','Signage',40,5,[C('acp',1),C('msframe',1)]),
+      T('flex','Flex signboard with MS frame','Signage',50,5,[C('flex',1),C('msframe',1)])
+    ],
+    extras: [
+      X('spray','Spray machine (hire)','tool','day',500,true,0),
+      X('scaffold','Scaffolding / cradle (hire)','tool','day',800,true,0),
+      X('ladder','Ladders (hire)','tool','day',100,true,0),
+      X('kit','Brush, roller & trowel set','tool','job',1500,false,1),
+      X('tape','Masking tape','consumable','roll',60,false,10),
+      X('sandpaper','Sandpaper','consumable','sheet',12,false,50),
+      X('thinner','Thinner / turpentine','consumable','Ltr',120,false,5),
+      X('cloth','Drop cloth / plastic sheet','consumable','job',500,false,1),
+      X('transport','Transport & loading','other','trip',1500,false,2),
+      X('debris','Debris removal & cleaning','other','job',1000,false,1)
+    ]
+  };
+}
+function ensureEstLib(){
+  if(!DB.estLib || !DB.estLib.materials) DB.estLib = defaultEstLib();
+  return DB.estLib;
+}
+
+/* ----- the calculation ----- */
+function estCalc(est){
+  const lib = ensureEstLib();
+  const crew = Math.max(1, num(est.crew)||1), wage = num(est.wage);
+  const need = {};
+  const lines = [];
+  let personDays = 0, totalArea = 0;
+  (est.lines||[]).forEach(l=>{
+    const tpl = lib.templates.find(t=>t.id===l.templateId);
+    const area = num(l.area);
+    if(!tpl || area<=0){ lines.push({ line:l, tpl, area:0, matCost:0, personDays:0, labour:0, cons:0, direct:0 }); return; }
+    let matCost = 0;
+    tpl.components.forEach(c=>{
+      const m = lib.materials.find(x=>x.id===c.materialId);
+      if(!m) return;
+      const n = area/(num(m.coverage)||1)*num(c.coats)*(1+num(m.wastage)/100);
+      need[m.id] = (need[m.id]||0) + n;
+      matCost += n*num(m.rate);
+    });
+    const pd = area/(num(tpl.productivity)||100);
+    const labour = pd*wage, cons = matCost*num(tpl.consumablesPct)/100;
+    personDays += pd; totalArea += area;
+    lines.push({ line:l, tpl, area, matCost, personDays:pd, labour, cons, direct: matCost+labour+cons });
+  });
+  const purchase = Object.keys(need).map(id=>{
+    const m = lib.materials.find(x=>x.id===id);
+    const pack = num(m.pack);
+    const buy = pack>0 ? Math.ceil(need[id]/pack - 1e-9)*pack : need[id];
+    return { material:m, need:need[id], buy, packs: pack>0 ? buy/pack : 0, cost: buy*num(m.rate) };
+  });
+  const materials = sumBy(purchase, p=>p.cost);
+  const days = personDays>0 ? Math.max(0.5, Math.ceil(personDays/crew*2)/2) : 0;
+  const labour = sumBy(lines, x=>x.labour);
+  const extras = (est.extras||[]).map(e=>{
+    const qty = (e.perDay && e.auto!==false) ? days : num(e.qty);
+    return Object.assign({}, e, { qtyUsed: qty, amount: qty*num(e.rate) });
+  });
+  const tools = sumBy(extras.filter(e=>e.kind==='tool'), e=>e.amount);
+  const other = sumBy(extras.filter(e=>e.kind==='other'), e=>e.amount);
+  const consumables = sumBy(lines, x=>x.cons) + sumBy(extras.filter(e=>e.kind==='consumable'), e=>e.amount);
+  const direct = materials + labour + consumables + tools + other;
+  const overhead = direct*num(est.overheadPct)/100, contingency = direct*num(est.contingencyPct)/100;
+  const cost = direct + overhead + contingency;
+  const profit = cost*num(est.profitPct)/100;
+  const price = cost + profit;
+  const gst = price*num(est.gstPct)/100;
+  return { lines, purchase, extras, personDays, days, crew, totalArea, materials, labour, consumables, tools, other, direct, overhead, contingency, cost, profit, price, gst, total: price+gst,
+           ratePerArea: totalArea>0 ? price/totalArea : 0, margin: price>0 ? profit/price*100 : 0 };
+}
+
+/* ----- estimates list ----- */
+function renderEstimates(){
+  const el = document.getElementById('estimateList');
+  const list = [...DB.estimates].sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+  if(!list.length){
+    el.innerHTML = `<div class="empty"><b>No estimates yet</b>Tap + to work out materials, labour, tools and the selling price for a job.</div>`;
+    return;
+  }
+  el.innerHTML = list.map(e=>{
+    const c = estCalc(e);
+    return `<div class="card tap" onclick="openEstimate('${e.id}')">
+      <div class="row">
+        <div style="min-width:0;">
+          <div class="title">${esc(e.name||'Estimate')}</div>
+          <div class="meta">${e.projectId?esc(projectName(e.projectId)):'No project yet'} &middot; ${fmtDate(e.date)} &middot; ${fmtQty(c.totalArea)} sq.ft</div>
+        </div>
+        <div style="text-align:right; flex:0 0 auto;">
+          <div class="disp" style="font-size:19px;">${money(c.price)}</div>
+          <div class="meta" style="margin:0;">${c.ratePerArea>0?money(c.ratePerArea)+' / sq.ft':''}</div>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+function projectEstimatesSectionHTML(p){
+  const list = DB.estimates.filter(e=>e.projectId===p.id).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+  return `
+    <div class="section-title"><h2>Cost <b>estimates</b></h2><button class="btn sm yellow" onclick="newEstimate('${p.id}')">+ New</button></div>
+    ${list.length ? list.map(e=>{ const c = estCalc(e); return `<div class="card tap" onclick="openEstimate('${e.id}')"><div class="row">
+        <div style="min-width:0;"><div class="title" style="font-size:15px;">${esc(e.name||'Estimate')}</div><div class="meta">${fmtDate(e.date)} &middot; cost ${money(c.cost)}</div></div>
+        <div style="text-align:right;"><b class="num">${money(c.price)}</b></div></div></div>`; }).join('')
+      : `<div class="empty" style="padding:16px;">No estimates for this project. Use the estimator to cost materials, labour and tools.</div>`}`;
+}
+
+/* ----- estimate editor ----- */
+function newEstimate(presetPid){
+  const lib = ensureEstLib();
+  editingEstimate = { id: uid(), name:'', projectId: presetPid||'', date: localDateStr(),
+    lines:[{ id: uid(), templateId: lib.templates[0] ? lib.templates[0].id : '', desc:'', area:'' }],
+    crew:4, wage:600, extras:[], overheadPct:5, contingencyPct:5, profitPct:20, gstPct:18, notes:'', createdAt: Date.now() };
+  showEstimateEditor();
+}
+function openEstimate(id){
+  const e = DB.estimates.find(x=>x.id===id); if(!e) return;
+  editingEstimate = JSON.parse(JSON.stringify(e));
+  showEstimateEditor();
+}
+function showEstimateEditor(){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  document.getElementById('screen-estimate').classList.add('active');
+  document.querySelectorAll('.tabbtn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('fabBtn').style.display = 'none';
+  document.getElementById('topCtx').textContent = 'Estimate';
+  renderEstimateEditor();
+}
+function estBack(){ goTab('estimates'); }
+function renderEstimateEditor(){
+  const e = editingEstimate, lib = ensureEstLib();
+  const el = document.getElementById('screen-estimate');
+  const saved = !!DB.estimates.find(x=>x.id===e.id);
+  const projectOptions = DB.projects.map(p=>`<option value="${p.id}" ${p.id===e.projectId?'selected':''}>${esc(p.name)}</option>`).join('');
+  const cats = [...new Set(lib.templates.map(t=>t.category))];
+  el.innerHTML = `
+    <button class="btn ghost sm" onclick="estBack()">&larr; Estimates</button>
+    <div class="sheet-meta" style="margin-top:10px;">
+      <label>Estimate name</label>
+      <input type="text" value="${esc(e.name)}" placeholder="e.g. Painting and civil works at Model Colony" oninput="editingEstimate.name=this.value">
+      <label>Project</label>
+      <select id="es-project" onchange="projectSelectChanged(this,'estimate')">
+        <option value="" ${!e.projectId?'selected':''}>— not linked yet —</option>${projectOptions}<option value="__new__">+ New project…</option>
+      </select>
+      <label>Date</label><input type="date" value="${e.date}" oninput="editingEstimate.date=this.value">
+    </div>
+    <div class="hint" style="margin:6px 2px 0;">Rates, coverage and productivity are typical starting values. Check them in <a class="linklike" href="#" onclick="goTab('estlib'); return false;">Rates &amp; coverage</a> and enter your own prices.</div>
+
+    <div class="section-title"><h2>Work <b>items</b></h2></div>
+    ${e.lines.map((l,i)=>`<div class="rowcard">
+      <div class="rc-head" style="align-items:flex-start;">
+        <select onchange="editingEstimate.lines[${i}].templateId=this.value; renderEstimateEditor();" style="font-size:14px;">
+          ${cats.map(c=>`<optgroup label="${esc(c)}">${lib.templates.filter(t=>t.category===c).map(t=>`<option value="${t.id}" ${t.id===l.templateId?'selected':''}>${esc(t.name)}</option>`).join('')}</optgroup>`).join('')}
+        </select>
+        <button class="rc-del" onclick="estRemoveLine(${i})">&times;</button>
+      </div>
+      <div class="field-row" style="margin-top:8px;">
+        <div><label>Area (sq.ft)</label><input type="number" step="0.01" inputmode="decimal" value="${l.area}" oninput="editingEstimate.lines[${i}].area=this.value; renderEstResults();"></div>
+        <div style="flex:2;"><label>Description on quotation (optional)</label><input type="text" value="${esc(l.desc)}" placeholder="e.g. Hall and bedrooms" oninput="editingEstimate.lines[${i}].desc=this.value"></div>
+      </div>
+    </div>`).join('')}
+    <button class="btn ghost block" onclick="estAddLine()">+ Add work item</button>
+
+    <div class="section-title"><h2>Crew &amp; <b>labour</b></h2></div>
+    <div class="card">
+      <div class="field-row">
+        <div><label>Workers on site</label><input type="number" step="1" inputmode="numeric" value="${e.crew}" oninput="editingEstimate.crew=this.value; renderEstResults();"></div>
+        <div><label>Wage per person-day (\u20B9)</label><input type="number" step="1" inputmode="decimal" value="${e.wage}" oninput="editingEstimate.wage=this.value; renderEstResults();"></div>
+      </div>
+      <div class="hint" id="est-labour-hint"></div>
+    </div>
+
+    <div class="section-title"><h2>Tools, consumables &amp; <b>other</b></h2></div>
+    <div id="est-extras"></div>
+    <div class="field-row" style="margin-top:6px;">
+      <select onchange="estAddExtra(this.value); this.value='';" style="flex:2;">
+        <option value="">+ Add from list…</option>
+        ${['tool','consumable','other'].map(k=>`<optgroup label="${k==='tool'?'Tools & equipment':(k==='consumable'?'Consumables':'Other costs')}">${lib.extras.filter(x=>x.kind===k).map(x=>`<option value="${x.id}">${esc(x.name)} — ${money(num(x.rate))}/${esc(x.unit)}</option>`).join('')}</optgroup>`).join('')}
+      </select>
+      <button class="btn ghost sm" style="flex:1;" onclick="estAddExtra('__custom__')">+ Custom</button>
+    </div>
+
+    <div class="section-title"><h2>Margins</h2></div>
+    <div class="card">
+      <div class="field-row">
+        <div><label>Overheads %</label><input type="number" step="0.1" inputmode="decimal" value="${e.overheadPct}" oninput="editingEstimate.overheadPct=this.value; renderEstResults();"></div>
+        <div><label>Contingency %</label><input type="number" step="0.1" inputmode="decimal" value="${e.contingencyPct}" oninput="editingEstimate.contingencyPct=this.value; renderEstResults();"></div>
+      </div>
+      <div class="field-row">
+        <div><label>Profit % (on cost)</label><input type="number" step="0.1" inputmode="decimal" value="${e.profitPct}" oninput="editingEstimate.profitPct=this.value; renderEstResults();"></div>
+        <div><label>GST %</label><input type="number" step="0.1" inputmode="decimal" value="${e.gstPct}" oninput="editingEstimate.gstPct=this.value; renderEstResults();"></div>
+      </div>
+    </div>
+
+    <div id="est-results"></div>
+
+    <label style="margin-top:14px;">Notes</label>
+    <textarea oninput="editingEstimate.notes=this.value">${esc(e.notes)}</textarea>
+
+    <div class="actionbar"><button class="btn block" onclick="saveEstimate()">Save estimate</button></div>
+    <div class="actionbar">
+      <button class="btn ghost" onclick="estApplyToProject()">Set project budget</button>
+      <button class="btn yellow" onclick="estCreateQuote()">Create quotation</button>
+    </div>
+    <div class="actionbar">
+      <button class="btn ghost" onclick="estOpenPDF()">Open PDF</button>
+      ${saved?`<button class="btn danger" onclick="deleteEstimate()">Delete</button>`:''}
+    </div>
+  `;
+  renderEstExtras();
+  renderEstResults();
+}
+function estAddLine(){
+  const lib = ensureEstLib();
+  editingEstimate.lines.push({ id: uid(), templateId: lib.templates[0] ? lib.templates[0].id : '', desc:'', area:'' });
+  renderEstimateEditor();
+}
+function estRemoveLine(i){
+  if(editingEstimate.lines.length===1){ toast('An estimate needs at least one work item'); return; }
+  editingEstimate.lines.splice(i,1); renderEstimateEditor();
+}
+function estAddExtra(id){
+  if(!id) return;
+  const lib = ensureEstLib();
+  if(id==='__custom__') editingEstimate.extras.push({ id: uid(), libId:'', name:'', kind:'other', unit:'job', qty:1, rate:'', perDay:false, auto:false });
+  else {
+    const x = lib.extras.find(v=>v.id===id); if(!x) return;
+    editingEstimate.extras.push({ id: uid(), libId:x.id, name:x.name, kind:x.kind, unit:x.unit, qty:x.qty||1, rate:x.rate, perDay:!!x.perDay, auto:!!x.perDay });
+  }
+  renderEstExtras(); renderEstResults();
+}
+function renderEstExtras(){
+  const el = document.getElementById('est-extras'); if(!el) return;
+  const c = estCalc(editingEstimate);
+  el.innerHTML = c.extras.length ? c.extras.map((x,i)=>`<div class="rowcard" style="border-left-color:var(--yellow-deep);">
+    <div class="rc-head">
+      <input type="text" value="${esc(x.name)}" placeholder="Item" oninput="editingEstimate.extras[${i}].name=this.value">
+      <button class="rc-del" onclick="editingEstimate.extras.splice(${i},1); renderEstExtras(); renderEstResults();">&times;</button>
+    </div>
+    <div class="field-row" style="margin-top:6px;">
+      <div><label>${x.perDay&&x.auto!==false?'Days (auto)':'Qty'} ${esc(x.unit&&!(x.perDay&&x.auto!==false)?'('+x.unit+')':'')}</label><input type="number" step="0.01" inputmode="decimal" value="${x.perDay&&x.auto!==false?c.days:x.qty}" ${x.perDay&&x.auto!==false?'readonly':''} oninput="editingEstimate.extras[${i}].qty=this.value; renderEstResults();"></div>
+      <div><label>Rate (\u20B9)</label><input type="number" step="0.01" inputmode="decimal" value="${x.rate}" oninput="editingEstimate.extras[${i}].rate=this.value; renderEstResults();"></div>
+      <div><label>Type</label><select onchange="editingEstimate.extras[${i}].kind=this.value; renderEstResults();"><option value="tool" ${x.kind==='tool'?'selected':''}>Tool</option><option value="consumable" ${x.kind==='consumable'?'selected':''}>Consumable</option><option value="other" ${x.kind==='other'?'selected':''}>Other</option></select></div>
+    </div>
+    ${x.perDay?`<label class="chk" style="padding:4px 0 0;"><input type="checkbox" ${x.auto!==false?'checked':''} onchange="editingEstimate.extras[${i}].auto=this.checked; renderEstExtras(); renderEstResults();"> Use the job duration (days) automatically</label>`:''}
+  </div>`).join('') : `<div class="empty" style="padding:14px;">Nothing added. Add scaffolding, spray machine, tape, transport… from the list.</div>`;
+}
+function renderEstResults(){
+  const el = document.getElementById('est-results'); if(!el) return;
+  const e = editingEstimate, c = estCalc(e);
+  const hint = document.getElementById('est-labour-hint');
+  if(hint) hint.innerHTML = c.personDays>0 ? `${fmtQty(r2(c.personDays))} person-days of work &middot; about <b>${fmtQty(c.days)} day${c.days===1?'':'s'}</b> with ${c.crew} worker${c.crew===1?'':'s'} &middot; labour ${money(c.labour)}` : 'Enter the area of each work item to see the labour days.';
+  const row = (label, val, strong)=>`<div class="trow ${strong?'grand':''}"><span>${label}</span><span class="num">${val}</span></div>`;
+  el.innerHTML = `
+    <div class="section-title"><h2>Materials to <b>buy</b></h2></div>
+    ${c.purchase.length ? `<div class="card" style="padding:8px 12px;">${c.purchase.map(p=>`<div class="trow"><span>${esc(p.material.name)}<br><small style="color:var(--ink-soft);">need ${fmtQty(r2(p.need))} ${esc(p.material.unit)}${p.packs>0?' &middot; buy '+fmtQty(p.packs)+' &times; '+fmtQty(num(p.material.pack))+' '+esc(p.material.unit):''}</small></span><span class="num">${money(p.cost)}</span></div>`).join('')}</div>`
+      : `<div class="empty" style="padding:14px;">Enter an area above to see the materials list.</div>`}
+    <div class="section-title"><h2>Cost &amp; <b>price</b></h2></div>
+    <div class="card"><div class="totals" style="max-width:none; margin:0;">
+      ${row('Materials', money(c.materials))}
+      ${row('Labour ('+fmtQty(r2(c.personDays))+' person-days)', money(c.labour))}
+      ${row('Consumables', money(c.consumables))}
+      ${row('Tools & equipment', money(c.tools))}
+      ${c.other?row('Other costs', money(c.other)):''}
+      ${row('<b>Direct cost</b>', '<b>'+money(c.direct)+'</b>')}
+      ${row('Overheads ('+num(e.overheadPct)+'%)', money(c.overhead))}
+      ${row('Contingency ('+num(e.contingencyPct)+'%)', money(c.contingency))}
+      ${row('<b>Total cost</b>', '<b>'+money(c.cost)+'</b>')}
+      ${row('Profit ('+num(e.profitPct)+'% on cost)', money(c.profit))}
+      ${row('Selling price (ex-GST)', money(c.price), true)}
+      ${row('GST ('+num(e.gstPct)+'%)', money(c.gst))}
+      ${row('Total with GST', money(c.total))}
+    </div>
+    ${c.totalArea>0?`<div class="hint">Works out to <b>${money(c.ratePerArea)} per sq.ft</b> (ex-GST) &middot; margin ${Math.round(c.margin)}% of price.</div>`:''}</div>`;
+}
+
+/* ----- save / apply / quotation / PDF ----- */
+function saveEstimate(silent){
+  const e = editingEstimate;
+  if(!e.name.trim()) e.name = 'Estimate '+fmtDate(e.date);
+  const i = DB.estimates.findIndex(x=>x.id===e.id);
+  if(i>=0) DB.estimates[i] = e; else DB.estimates.push(e);
+  saveDB();
+  if(!silent){ toast('Estimate saved'); renderEstimateEditor(); }
+}
+function deleteEstimate(){
+  if(!confirm('Delete this estimate?')) return;
+  DB.estimates = DB.estimates.filter(x=>x.id!==editingEstimate.id);
+  saveDB(); goTab('estimates'); toast('Estimate deleted');
+}
+function estApplyToProject(){
+  const e = editingEstimate;
+  const p = DB.projects.find(x=>x.id===e.projectId);
+  if(!p){ toast('Link the estimate to a project first (or create one)'); return; }
+  const c = estCalc(e);
+  if(c.totalArea<=0){ toast('Enter the work areas first'); return; }
+  ensureProject(p);
+  if((num(p.contractValue)>0 || num(p.costBudget)>0) && !confirm('This replaces the project\'s current contract value ('+money(num(p.contractValue))+') and cost budget ('+money(num(p.costBudget))+'). Continue?')) return;
+  p.contractValue = r2(c.price); p.costBudget = r2(c.cost);
+  saveEstimate(true); saveDB();
+  toast('Project budget set: contract '+money(r2(c.price))+', cost budget '+money(r2(c.cost)));
+}
+/* One quotation line per work item; the selling price is shared out in proportion to each item's direct cost. */
+function estQuoteItems(e){
+  const c = estCalc(e);
+  const weights = c.lines.map(x=>x.direct);
+  const wsum = sumBy(weights, w=>w);
+  return c.lines.filter(x=>x.area>0).map(x=>{
+    const price = wsum>0 ? c.price*x.direct/wsum : 0;
+    const rate = r2(price/x.area);
+    return { id: uid(), desc: (x.line.desc && x.line.desc.trim()) ? x.line.desc.trim() : x.tpl.name, hsn:'', qty: x.area, unit:'Sq.ft', rate:'', prices:{ single_with: rate }, locations:[] };
+  });
+}
+function estCreateQuote(){
+  const e = editingEstimate;
+  if(!e.projectId){ toast('Link the estimate to a project first (or create one)'); return; }
+  const items = estQuoteItems(e);
+  if(!items.length){ toast('Enter the work areas first'); return; }
+  saveEstimate(true);
+  const q = { id: uid(), projectId: e.projectId, number: nextQuoteNumber(), date: todayStr(), subject: e.name,
+    materialMode:'with', pricingMode:'single', threeSegments:['economy','standard','premium'], sheetIds:[], items,
+    discountType:'flat', discountVal:0, taxPct: num(e.gstPct), terms: DB.settings.terms, status:'draft', createdAt: Date.now(), photos:[], attachedSheetIds:[] };
+  DB.settings.nextNumber = (DB.settings.nextNumber||1) + 1;
+  DB.quotes.push(q);
+  e.quoteId = q.id; saveEstimate(true); saveDB();
+  toast('Quotation created from the estimate');
+  openQuoteEditor(q.id);
+}
+function buildEstimatePDF(e){
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({unit:'pt', format:'a4'});
+  const pageW = doc.internal.pageSize.getWidth(), pageH = doc.internal.pageSize.getHeight(), margin = 40;
+  const set = DB.settings, c = estCalc(e);
+  let y = margin;
+  if(set.logo){ try{ doc.addImage(set.logo, 'JPEG', margin, y, 46, 46); }catch(err){} }
+  doc.setFont('helvetica','bold'); doc.setFontSize(16);
+  doc.text(set.companyName||'Company', set.logo?margin+56:margin, y+18);
+  doc.setFont('helvetica','normal'); doc.setFontSize(9); doc.setTextColor(80);
+  doc.text('Cost Estimate', pageW-margin, y+18, {align:'right'});
+  doc.text(fmtDate(e.date), pageW-margin, y+32, {align:'right'});
+  doc.setTextColor(0);
+  y += 66; doc.setDrawColor(31,58,95); doc.setLineWidth(1.4); doc.line(margin, y, pageW-margin, y); y += 20;
+  doc.setFont('helvetica','bold'); doc.setFontSize(12); doc.text(e.name||'Estimate', margin, y); y += 14;
+  doc.setFont('helvetica','normal'); doc.setFontSize(9.5);
+  if(e.projectId) { doc.text('Project: '+projectName(e.projectId), margin, y); y += 14; }
+  y += 4;
+  doc.autoTable({ startY:y, margin:{left:margin,right:margin}, theme:'grid',
+    head:[['Work item','Area (sq.ft)','Labour days','Material cost']],
+    body: c.lines.filter(x=>x.area>0).map(x=>[ (x.line.desc&&x.line.desc.trim()) ? x.line.desc.trim()+' - '+x.tpl.name : x.tpl.name, fmtQty(x.area), fmtQty(r2(x.personDays)), moneyPDF(x.matCost) ]),
+    headStyles:{fillColor:[31,58,95], textColor:255, fontSize:8.5}, styles:{fontSize:8.5, cellPadding:4}, columnStyles:{1:{halign:'right'},2:{halign:'right'},3:{halign:'right'}} });
+  y = doc.lastAutoTable.finalY + 16;
+  if(c.purchase.length){
+    doc.setFont('helvetica','bold'); doc.setFontSize(10.5); doc.text('Materials to buy', margin, y); y += 8;
+    doc.autoTable({ startY:y, margin:{left:margin,right:margin}, theme:'grid',
+      head:[['Material','Needed','Buy','Cost']],
+      body: c.purchase.map(p=>[p.material.name, fmtQty(r2(p.need))+' '+p.material.unit, (p.packs>0 ? fmtQty(p.packs)+' x '+fmtQty(num(p.material.pack))+' '+p.material.unit : fmtQty(r2(p.buy))+' '+p.material.unit), moneyPDF(p.cost)]),
+      headStyles:{fillColor:[31,58,95], textColor:255, fontSize:8.5}, styles:{fontSize:8.5, cellPadding:4}, columnStyles:{3:{halign:'right'}} });
+    y = doc.lastAutoTable.finalY + 16;
+  }
+  if(y > pageH-300){ doc.addPage(); y = margin; }
+  doc.setFont('helvetica','bold'); doc.setFontSize(10.5); doc.text('Cost and price', margin, y); y += 8;
+  const rows = [['Materials', moneyPDF(c.materials)], ['Labour ('+fmtQty(r2(c.personDays))+' person-days, about '+fmtQty(c.days)+' days)', moneyPDF(c.labour)], ['Consumables', moneyPDF(c.consumables)], ['Tools & equipment', moneyPDF(c.tools)]];
+  if(c.other) rows.push(['Other costs', moneyPDF(c.other)]);
+  rows.push(['Direct cost', moneyPDF(c.direct)], ['Overheads ('+num(e.overheadPct)+'%)', moneyPDF(c.overhead)], ['Contingency ('+num(e.contingencyPct)+'%)', moneyPDF(c.contingency)],
+    ['Total cost', moneyPDF(c.cost)], ['Profit ('+num(e.profitPct)+'% on cost)', moneyPDF(c.profit)], ['Selling price (ex-GST)', moneyPDF(c.price)],
+    ['GST ('+num(e.gstPct)+'%)', moneyPDF(c.gst)], ['Total with GST', moneyPDF(c.total)]);
+  if(c.totalArea>0) rows.push(['Rate per sq.ft (ex-GST)', moneyPDF(c.ratePerArea)]);
+  doc.autoTable({ startY:y, margin:{left:margin,right:margin}, theme:'grid', body: rows, styles:{fontSize:9, cellPadding:4.5}, columnStyles:{1:{halign:'right', cellWidth:120, fontStyle:'bold'}} });
+  y = doc.lastAutoTable.finalY + 16;
+  const ex = c.extras.filter(x=>x.amount>0);
+  if(ex.length){
+    if(y > pageH-160){ doc.addPage(); y = margin; }
+    doc.setFont('helvetica','bold'); doc.setFontSize(10.5); doc.text('Tools, consumables and other', margin, y); y += 8;
+    doc.autoTable({ startY:y, margin:{left:margin,right:margin}, theme:'grid', head:[['Item','Qty','Rate','Amount']],
+      body: ex.map(x=>[x.name, fmtQty(r2(x.qtyUsed))+' '+(x.unit||''), moneyPDF(num(x.rate)), moneyPDF(x.amount)]),
+      headStyles:{fillColor:[31,58,95], textColor:255, fontSize:8.5}, styles:{fontSize:8.5, cellPadding:4}, columnStyles:{2:{halign:'right'},3:{halign:'right'}} });
+    y = doc.lastAutoTable.finalY + 16;
+  }
+  if(e.notes){ if(y > pageH-80){ doc.addPage(); y = margin; } doc.setFont('helvetica','normal'); doc.setFontSize(9); doc.text(doc.splitTextToSize('Notes: '+e.notes, pageW-2*margin), margin, y); }
+  return doc;
+}
+function estOpenPDF(){
+  const c = estCalc(editingEstimate);
+  if(c.totalArea<=0){ toast('Enter the work areas first'); return; }
+  const name = (editingEstimate.name||'estimate').replace(/[^\w\-]+/g,'_').slice(0,40)+'.pdf';
+  openPDFViewer(buildEstimatePDF(editingEstimate), name, editingEstimate.name||'Estimate');
+}
+
+/* ----- project drop-down helpers now also serve the estimator ----- */
+let quickProjectKind = null;
+function currentEditingFor(kind){ return kind==='sheet' ? editingSheet : (kind==='quote' ? editingQuote : (kind==='estimate' ? editingEstimate : editingInvoice)); }
+function projectSelectChanged(sel, kind){
+  if(sel.value==='__new__'){
+    const cur = currentEditingFor(kind);
+    sel.value = (cur && cur.projectId) || '';
+    openQuickProject(kind);
+    return;
+  }
+  if(kind==='sheet'){ editingSheet.projectId = sel.value; }
+  else if(kind==='quote'){ editingQuote.projectId = sel.value; renderQuoteEditor(); }
+  else if(kind==='estimate'){ editingEstimate.projectId = sel.value; }
+  else { editingInvoice.projectId = sel.value; editingInvoice.quoteId = ''; renderInvoiceEditor(); }
+}
+function saveQuickProject(){
+  const name = document.getElementById('qp-name').value.trim();
+  if(!name){ toast('Project name is required'); return; }
+  const p = { id: uid(), name, client: document.getElementById('qp-client').value.trim(), phone: document.getElementById('qp-phone').value.trim(),
+    address: document.getElementById('qp-address').value.trim(), notes:'', createdAt: Date.now() };
+  DB.projects.unshift(p);
+  saveDB(); closeModal('modal-generic');
+  if(quickProjectKind==='sheet'){ editingSheet.projectId = p.id; renderSheetEditor(); }
+  else if(quickProjectKind==='quote'){ editingQuote.projectId = p.id; renderQuoteEditor(); }
+  else if(quickProjectKind==='estimate'){ editingEstimate.projectId = p.id; renderEstimateEditor(); }
+  else { editingInvoice.projectId = p.id; editingInvoice.quoteId = ''; renderInvoiceEditor(); }
+  toast('Project created and selected');
+}
+
+/* ----- Rates & coverage (the preloaded library, fully editable) ----- */
+function setEstLibTab(t){ estLibTab = t; renderEstLib(); }
+function renderEstLib(){
+  const lib = ensureEstLib();
+  const tab = estLibTab;
+  const chip = (v,l)=>`<button class="chip ${tab===v?'on':''}" onclick="setEstLibTab('${v}')">${l}</button>`;
+  let body = '';
+  if(tab==='materials'){
+    body = lib.materials.map((m,i)=>`<div class="rowcard" style="border-left-color:var(--yellow-deep);">
+      <div class="rc-head"><input type="text" value="${esc(m.name)}" oninput="estLibSet('materials',${i},'name',this.value)"><button class="rc-del" onclick="estLibDelete('materials',${i})">&times;</button></div>
+      <div class="field-row" style="margin-top:6px;">
+        <div><label>Unit</label><input type="text" value="${esc(m.unit)}" oninput="estLibSet('materials',${i},'unit',this.value)"></div>
+        <div><label>Rate / unit (\u20B9)</label><input type="number" step="0.01" inputmode="decimal" value="${m.rate}" oninput="estLibSet('materials',${i},'rate',this.value)"></div>
+        <div><label>Category</label><input type="text" value="${esc(m.category)}" oninput="estLibSet('materials',${i},'category',this.value)"></div>
+      </div>
+      <div class="field-row">
+        <div><label>Coverage (sq.ft per unit, per coat)</label><input type="number" step="0.01" inputmode="decimal" value="${m.coverage}" oninput="estLibSet('materials',${i},'coverage',this.value)"></div>
+        <div><label>Wastage %</label><input type="number" step="0.1" inputmode="decimal" value="${m.wastage}" oninput="estLibSet('materials',${i},'wastage',this.value)"></div>
+        <div><label>Pack size (0 = loose)</label><input type="number" step="0.01" inputmode="decimal" value="${m.pack}" oninput="estLibSet('materials',${i},'pack',this.value)"></div>
+      </div>
+    </div>`).join('') + `<button class="btn ghost block" onclick="estLibAdd('materials')">+ Add material</button>`;
+  } else if(tab==='templates'){
+    body = lib.templates.map((t,i)=>`<div class="rowcard">
+      <div class="rc-head"><input type="text" value="${esc(t.name)}" oninput="estLibSet('templates',${i},'name',this.value)"><button class="rc-del" onclick="estLibDelete('templates',${i})">&times;</button></div>
+      <div class="field-row" style="margin-top:6px;">
+        <div><label>Category</label><input type="text" value="${esc(t.category)}" oninput="estLibSet('templates',${i},'category',this.value)"></div>
+        <div><label>Work per person-day (sq.ft)</label><input type="number" step="0.1" inputmode="decimal" value="${t.productivity}" oninput="estLibSet('templates',${i},'productivity',this.value)"></div>
+        <div><label>Consumables % of material</label><input type="number" step="0.1" inputmode="decimal" value="${t.consumablesPct}" oninput="estLibSet('templates',${i},'consumablesPct',this.value)"></div>
+      </div>
+      <label>Materials used</label>
+      ${t.components.map((c,ci)=>`<div class="field-row" style="margin-top:4px; align-items:center;">
+        <select style="flex:3;" onchange="estLibComp(${i},${ci},'materialId',this.value)">${lib.materials.map(m=>`<option value="${m.id}" ${m.id===c.materialId?'selected':''}>${esc(m.name)}</option>`).join('')}</select>
+        <input type="number" step="1" inputmode="numeric" style="flex:1;" value="${c.coats}" oninput="estLibComp(${i},${ci},'coats',this.value)" title="coats">
+        <button class="rc-del" onclick="estLibCompDelete(${i},${ci})">&times;</button>
+      </div>`).join('')}
+      <div class="hint">The number beside each material is the coats / layers.</div>
+      <button class="btn ghost sm" style="margin-top:6px;" onclick="estLibCompAdd(${i})">+ Add material</button>
+    </div>`).join('') + `<button class="btn ghost block" onclick="estLibAdd('templates')">+ Add work type</button>`;
+  } else {
+    body = lib.extras.map((x,i)=>`<div class="rowcard" style="border-left-color:var(--green);">
+      <div class="rc-head"><input type="text" value="${esc(x.name)}" oninput="estLibSet('extras',${i},'name',this.value)"><button class="rc-del" onclick="estLibDelete('extras',${i})">&times;</button></div>
+      <div class="field-row" style="margin-top:6px;">
+        <div><label>Type</label><select onchange="estLibSet('extras',${i},'kind',this.value)"><option value="tool" ${x.kind==='tool'?'selected':''}>Tool</option><option value="consumable" ${x.kind==='consumable'?'selected':''}>Consumable</option><option value="other" ${x.kind==='other'?'selected':''}>Other</option></select></div>
+        <div><label>Unit</label><input type="text" value="${esc(x.unit)}" oninput="estLibSet('extras',${i},'unit',this.value)"></div>
+        <div><label>Rate (\u20B9)</label><input type="number" step="0.01" inputmode="decimal" value="${x.rate}" oninput="estLibSet('extras',${i},'rate',this.value)"></div>
+      </div>
+      <div class="field-row">
+        <div><label>Usual qty</label><input type="number" step="0.01" inputmode="decimal" value="${x.qty||''}" oninput="estLibSet('extras',${i},'qty',this.value)"></div>
+        <div style="flex:2;"><label class="chk" style="padding-top:20px;"><input type="checkbox" ${x.perDay?'checked':''} onchange="estLibSet('extras',${i},'perDay',this.checked)"> Charged per day of the job</label></div>
+      </div>
+    </div>`).join('') + `<button class="btn ghost block" onclick="estLibAdd('extras')">+ Add tool / consumable / other</button>`;
+  }
+  document.getElementById('estLibBody').innerHTML = `
+    <div class="chips">${chip('materials','Materials')}${chip('templates','Work types')}${chip('extras','Tools & extras')}</div>
+    <div class="hint" style="margin:0 0 10px;">These are typical starting values, not quotes from any supplier. Coverage and rates differ by brand — enter yours so estimates match what you actually pay.</div>
+    ${body}
+    <button class="btn ghost block" style="margin-top:14px;" onclick="estLibReset()">Reset all to the starting values</button>`;
+}
+function estLibSet(list, i, field, value){
+  const it = ensureEstLib()[list][i]; if(!it) return;
+  it[field] = value; saveDB();
+}
+function estLibAdd(list){
+  const lib = ensureEstLib();
+  if(list==='materials') lib.materials.push({ id: uid(), name:'New material', category:'Painting', unit:'Ltr', coverage:100, wastage:5, pack:0, rate:0 });
+  else if(list==='templates') lib.templates.push({ id: uid(), name:'New work type', category:'Painting', productivity:100, consumablesPct:5, components:[] });
+  else lib.extras.push({ id: uid(), name:'New item', kind:'other', unit:'job', rate:0, perDay:false, qty:1 });
+  saveDB(); renderEstLib();
+}
+function estLibDelete(list, i){
+  const lib = ensureEstLib();
+  if(!confirm('Delete this entry?')) return;
+  const removed = lib[list].splice(i,1)[0];
+  if(list==='materials' && removed) lib.templates.forEach(t=>{ t.components = t.components.filter(c=>c.materialId!==removed.id); });
+  saveDB(); renderEstLib();
+}
+function estLibComp(ti, ci, field, value){ ensureEstLib().templates[ti].components[ci][field] = value; saveDB(); }
+function estLibCompDelete(ti, ci){ ensureEstLib().templates[ti].components.splice(ci,1); saveDB(); renderEstLib(); }
+function estLibCompAdd(ti){
+  const lib = ensureEstLib();
+  if(!lib.materials.length){ toast('Add a material first'); return; }
+  lib.templates[ti].components.push({ materialId: lib.materials[0].id, coats: 1 });
+  saveDB(); renderEstLib();
+}
+function estLibReset(){
+  if(!confirm('Replace every material, work type and tool with the starting values? Your edits will be lost (existing estimates keep working but will use the new values).')) return;
+  DB.estLib = defaultEstLib(); saveDB(); renderEstLib(); toast('Reset to starting values');
+}
+
 /* ---------- init ---------- */
+migrateLegacyPaid();
 goTab('projects');
 </script>
 </body>
