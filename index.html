@@ -271,13 +271,18 @@
   .pvbtns button{flex:1; background:var(--yellow); border:none; border-radius:8px; padding:10px 4px; font-weight:700; font-size:13px; color:var(--navy-deep); cursor:pointer;}
   .pvbtns button#gv-prev, .pvbtns button#gv-next{flex:0 0 44px; font-size:22px; line-height:1;}
   .pvbtns button#gv-del{background:#F9E5E2; color:var(--red);}
+
+  /* ---- Team sync ---- */
+  .syncdot{width:10px; height:10px; border-radius:50%; margin-right:8px; flex:0 0 auto; border:1.5px solid rgba(255,255,255,.7);}
+  .loginov{position:fixed; inset:0; z-index:200; background:rgba(21,42,71,.96); display:flex; align-items:center; justify-content:center; padding:20px; overflow:auto;}
+  .logincard{background:#fff; border-radius:14px; padding:22px 20px; width:100%; max-width:380px;}
 </style>
 </head>
 <body>
 
 <div class="topbar">
   <div class="brand"><b>Vamshi Arts</b><span>Site &amp; Quote</span></div>
-  <div class="topright"><div class="ctx" id="topCtx"></div><button class="gear" onclick="goTab('more')" title="More">&#9776;</button></div>
+  <div class="topright"><span id="syncDot" class="syncdot" style="display:none;"></span><div class="ctx" id="topCtx"></div><button class="gear" onclick="goTab('more')" title="More">&#9776;</button></div>
 </div>
 
 <!-- PROJECTS -->
@@ -352,6 +357,13 @@
   <div id="vendorCards"></div>
 </div>
 <div class="screen" id="screen-vendor-detail"></div>
+
+<!-- TEAM -->
+<div class="screen" id="screen-team">
+  <div class="section-title"><h2>Team &amp; <b>access</b></h2></div>
+  <div class="hint" style="margin:0 0 10px;">Administrator: everything. Manager: projects, surveys, quotations, attendance, stock, spending. Accountant: invoices, payments, vendors, staff pay, spending. Staff salary details are visible to managers and accountants.</div>
+  <div id="teamList"></div>
+</div>
 
 <!-- ESTIMATOR -->
 <div class="screen" id="screen-estimates">
@@ -566,6 +578,7 @@ let DB = loadDB();
 function saveDB(){
   try{ localStorage.setItem(DB_KEY, JSON.stringify(DB)); }
   catch(e){ console.error(e); toast('Storage is full - export a backup in Settings, then remove old photos'); }
+  if(typeof syncSchedule==='function') syncSchedule();
 }
 function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
 function todayStr(){ return new Date().toISOString().slice(0,10); }
@@ -593,6 +606,7 @@ let currentProjectId = null;
 let ctxLabel = '';
 
 function goTab(tab){
+  if(typeof guardTab==='function') tab = guardTab(tab);
   currentTab = tab;
   document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
   document.querySelectorAll('.tabbtn').forEach(b=>b.classList.remove('active'));
@@ -607,6 +621,7 @@ function goTab(tab){
   else if(tab==='invoices'){ document.getElementById('screen-invoices').classList.add('active'); renderInvoicesList(); }
   else if(tab==='more'){ document.getElementById('screen-more').classList.add('active'); renderMore(); document.getElementById('fabBtn').style.display='none'; }
   else if(tab==='estimates'){ document.getElementById('screen-estimates').classList.add('active'); renderEstimates(); }
+  else if(tab==='team'){ document.getElementById('screen-team').classList.add('active'); renderTeam(); if(typeof syncRoleNow==='function' && syncRoleNow()!=='admin') document.getElementById('fabBtn').style.display='none'; }
   else if(tab==='estlib'){ document.getElementById('screen-estlib').classList.add('active'); renderEstLib(); document.getElementById('fabBtn').style.display='none'; }
   else if(tab==='gallery'){ document.getElementById('screen-gallery').classList.add('active'); renderGallery(); }
   else if(tab==='vendors'){ document.getElementById('screen-vendors').classList.add('active'); renderVendors(); }
@@ -626,6 +641,7 @@ document.getElementById('fabBtn').addEventListener('click', ()=>{
   else if(currentTab==='vendors') openVendorForm(null);
   else if(currentTab==='gallery') openGalleryAdd();
   else if(currentTab==='estimates') newEstimate();
+  else if(currentTab==='team') openTeamAdd();
 });
 
 /* ---------- PROJECTS ---------- */
@@ -2959,6 +2975,8 @@ function renderSettings(){
     <div class="actionbar"><button class="btn block" onclick="saveSettings()">Save settings</button></div>
 
     <div class="divider"></div>
+    ${syncCardHTML()}
+
     ${installCardHTML()}
 
     <div class="section-title"><h2>Data</h2></div>
@@ -3035,6 +3053,7 @@ function importBackup(evt){
     try{
       const data = JSON.parse(e.target.result);
       if(!confirm('Import this backup? It will replace all current data on this device.')) return;
+      if(SYNC.cfg && !confirm('Team sync is ON. Anything that is not in this backup will also be removed for your whole team. Only continue if you are sure this backup is the data you want everyone to have.')) return;
       data.staff = data.staff||[]; data.attendance = data.attendance||[]; data.payments = data.payments||[]; data.expenses = data.expenses||[]; data.receipts = data.receipts||[]; data.stockItems = data.stockItems||[]; data.stockMoves = data.stockMoves||[]; data.vendors = data.vendors||[]; data.bills = data.bills||[]; data.vendorPayments = data.vendorPayments||[]; data.gallery = data.gallery||[]; data.estimates = data.estimates||[]; if(!('estLib' in data)) data.estLib = null;
       data.invoices = data.invoices||[]; data.catalog = data.catalog||defaultCatalog();
       data.settings = Object.assign(defaultSettings(), data.settings||{});
@@ -4967,7 +4986,7 @@ function saveMove(){
 }
 
 /* ============ INSTALLABLE APP (PWA) ============ */
-const APP_VERSION = '5 (2026-12-14)';   // shown in Settings so you can confirm an update arrived
+const APP_VERSION = '6 (2026-12-15)';   // shown in Settings so you can confirm an update arrived
 let deferredInstall = null;
 function isStandalone(){
   try{ return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || !!navigator.standalone; }catch(e){ return false; }
@@ -5050,23 +5069,6 @@ function payablesSummary(){
 }
 
 /* ----- More menu ----- */
-function renderMore(){
-  const ps = payablesSummary();
-  document.getElementById('moreList').innerHTML = `
-    <div class="card tap" onclick="goTab('estimates')"><div class="row">
-      <div><div class="title">Estimator</div><div class="meta">${DB.estimates.length} estimate${DB.estimates.length===1?'':'s'} &middot; materials, coverage, labour, tools and consumables &rarr; cost and price</div></div>
-      <div class="chev">&rsaquo;</div></div></div>
-    <div class="card tap" onclick="goTab('vendors')"><div class="row">
-      <div><div class="title">Vendors &amp; payables</div><div class="meta">${DB.vendors.length} vendor${DB.vendors.length===1?'':'s'} &middot; to pay <b>${money(ps.toPay)}</b>${ps.overdue>0.005?' &middot; <span style="color:var(--red);">overdue '+money(ps.overdue)+'</span>':''}</div></div>
-      <div class="chev">&rsaquo;</div></div></div>
-    <div class="card tap" onclick="galleryProject='all'; galleryType='all'; goTab('gallery')"><div class="row">
-      <div><div class="title">Gallery</div><div class="meta">${galleryItems().length} photos from surveys, quotes, attendance, bills and payments &middot; add site photos</div></div>
-      <div class="chev">&rsaquo;</div></div></div>
-    <div class="card tap" onclick="goTab('settings')"><div class="row">
-      <div><div class="title">Settings</div><div class="meta">Company details, bank details, numbering, product catalog, backup, install</div></div>
-      <div class="chev">&rsaquo;</div></div></div>`;
-}
-
 /* ----- vendor list ----- */
 function setVendorFilter(v){ vendorFilter = v; renderVendors(); }
 function vendorCardsHTML(){
@@ -6533,8 +6535,572 @@ function estLibReset(){
   DB.estLib = defaultEstLib(); saveDB(); renderEstLib(); toast('Reset to starting values');
 }
 
+/* ============ TEAM SYNC: shared data, logins and roles (Firebase), local-first ============ */
+const SYNC_COLS = ['projects','sheets','quotes','invoices','staff','attendance','payments','expenses','receipts','stockItems','stockMoves','vendors','bills','vendorPayments','gallery','estimates'];
+const SYNC_SINGLES = ['settings','catalog','estLib','counters'];
+/* Who can read and write what. The security rules shown to the administrator are generated from this same table. */
+const ROLE_RW = {
+  admin:      { r:'*', w:'*' },
+  manager:    { r:['projects','sheets','quotes','staff','attendance','expenses','stockItems','stockMoves','gallery','estimates','settings','catalog','estLib','counters'],
+                w:['projects','sheets','quotes','staff','attendance','expenses','stockItems','stockMoves','gallery','estimates','counters'] },
+  accountant: { r:['projects','sheets','quotes','invoices','receipts','staff','attendance','payments','expenses','vendors','bills','vendorPayments','stockItems','stockMoves','gallery','estimates','settings','catalog','estLib','counters'],
+                w:['invoices','receipts','payments','expenses','vendors','bills','vendorPayments','counters'] }
+};
+const ROLE_LABEL = { admin:'Administrator', manager:'Manager / supervisor', accountant:'Accountant' };
+const ROLE_TABS = { admin:['projects','sheets','quotes','invoices','staff','stock'], manager:['projects','sheets','quotes','staff','stock'], accountant:['projects','invoices','staff','stock'] };
+const ROLE_MORE = { admin:['estimates','vendors','gallery','team','settings'], manager:['estimates','gallery','account'], accountant:['vendors','gallery','account'] };
+const SYNC_KEY = 'va_sync_state_v1', SYNC_CFG_KEY = 'va_sync_cfg_v1', FB_VERSION = '10.12.2';
+function roleCan(role, col, mode){
+  const m = ROLE_RW[role]; if(!m) return false;
+  const l = m[mode]; return l==='*' || l.includes(col);
+}
+
+const SYNC = { cfg:null, backend:null, user:null, role:'', status:'off', msg:'', unsubs:[], timer:null, busy:false, again:false,
+  state:null, photoCache:new Map(), memo:new Map(), chain:Promise.resolve(), lastError:'' };
+
+function hash53(str){
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for(let i=0, ch; i<str.length; i++){ ch = str.charCodeAt(i); h1 = Math.imul(h1^ch, 2654435761); h2 = Math.imul(h2^ch, 1597334677); }
+  h1 = Math.imul(h1^(h1>>>16), 2246822507); h1 ^= Math.imul(h2^(h2>>>13), 3266489909);
+  h2 = Math.imul(h2^(h2>>>16), 2246822507); h2 ^= Math.imul(h1^(h1>>>13), 3266489909);
+  return 4294967296*(2097151&h2) + (h1>>>0);
+}
+function syncCfgLoad(){ try{ return JSON.parse(localStorage.getItem(SYNC_CFG_KEY)||'null'); }catch(e){ return null; } }
+function syncStateLoad(){
+  try{ const s = JSON.parse(localStorage.getItem(SYNC_KEY)||'null'); if(s && s.sig) return s; }catch(e){}
+  return { sig:{}, photos:{}, singleU:{}, role:'', uid:'', lastSync:0 };
+}
+function syncStateSave(){ try{ localStorage.setItem(SYNC_KEY, JSON.stringify(SYNC.state)); }catch(e){} }
+function persistLocal(){ try{ localStorage.setItem(DB_KEY, JSON.stringify(DB)); }catch(e){ console.error(e); } }
+
+/* photos travel as separate small documents; records carry a short token instead of the image */
+function tokenFor(dataUrl){
+  let t = SYNC.memo.get(dataUrl);
+  if(!t){ t = '@ph:' + hash53(dataUrl).toString(36) + '.' + dataUrl.length.toString(36); SYNC.memo.set(dataUrl, t); SYNC.photoCache.set(t, dataUrl); }
+  return t;
+}
+function jsonFor(rec){
+  return JSON.stringify(rec, (k,v)=> k==='_u' ? undefined : ((typeof v==='string' && v.startsWith('data:image/')) ? tokenFor(v) : v));
+}
+async function syncDetok(json){
+  const toks = [...new Set(json.match(/@ph:[a-z0-9.]+/g)||[])];
+  for(const t of toks){
+    if(!SYNC.photoCache.has(t)){
+      const d = await SYNC.backend.getPhoto(t);
+      if(d){ SYNC.photoCache.set(t, d); SYNC.memo.set(d, t); }
+    }
+  }
+  return JSON.parse(json, (k,v)=> (typeof v==='string' && v.startsWith('@ph:')) ? (SYNC.photoCache.get(v)||'') : v);
+}
+
+/* ----- what changed on this phone ----- */
+function settingsForSync(){ const s = Object.assign({}, DB.settings); delete s.nextNumber; delete s.nextInvoiceNumber; delete s.lastBackup; return s; }
+function syncLocalItems(){
+  const out = [];
+  SYNC_COLS.forEach(col=>{
+    if(!roleCan(SYNC.role, col, 'w')) return;
+    (DB[col]||[]).forEach(r=>out.push({ key: col+'/'+r.id, col, rid: r.id, rec: r }));
+  });
+  const singles = { settings: settingsForSync(), catalog: DB.catalog, estLib: DB.estLib, counters: { nextNumber: DB.settings.nextNumber||1, nextInvoiceNumber: DB.settings.nextInvoiceNumber||1 } };
+  SYNC_SINGLES.forEach(n=>{ if(roleCan(SYNC.role, n, 'w') && singles[n]!=null) out.push({ key: n+'/'+n, col:n, rid:n, rec:singles[n] }); });
+  return out;
+}
+function syncDiff(){
+  const ops = [], seen = {};
+  syncLocalItems().forEach(it=>{
+    seen[it.key] = 1;
+    const json = jsonFor(it.rec), h = hash53(json);
+    if(SYNC.state.sig[it.key] !== h) ops.push({ key: it.key, col: it.col, rid: it.rid, json, h, del:false, rec: it.rec });
+  });
+  Object.keys(SYNC.state.sig).forEach(k=>{
+    const col = k.split('/')[0];
+    if(!seen[k] && !SYNC_SINGLES.includes(col) && roleCan(SYNC.role, col, 'w')) ops.push({ key:k, col, rid:k.slice(col.length+1), json:'', h:0, del:true });
+  });
+  return ops;
+}
+function syncPendingCount(){ try{ return SYNC.role ? syncDiff().length : 0; }catch(e){ return 0; } }
+
+async function syncPush(){
+  if(!SYNC.backend || !SYNC.user || !SYNC.role) return;
+  if(SYNC.busy){ SYNC.again = true; return; }
+  SYNC.busy = true; SYNC.lastError = '';
+  try{
+    const ops = syncDiff();
+    for(const op of ops){
+      for(const t of new Set(op.json.match(/@ph:[a-z0-9.]+/g)||[])){
+        if(!SYNC.state.photos[t]){
+          const data = SYNC.photoCache.get(t);
+          if(data){ await SYNC.backend.setPhoto(t, data); SYNC.state.photos[t] = 1; }
+        }
+      }
+      const u = Date.now();
+      await SYNC.backend.setRecord(op.key.replace('/','__'), { col: op.col, rid: op.rid, json: op.json, u, del: op.del });
+      if(op.del) delete SYNC.state.sig[op.key];
+      else { SYNC.state.sig[op.key] = op.h; if(!SYNC_SINGLES.includes(op.col)) op.rec._u = u; }
+      if(SYNC_SINGLES.includes(op.col)) SYNC.state.singleU[op.col] = u;
+    }
+    if(ops.length){ SYNC.state.lastSync = Date.now(); persistLocal(); }
+    syncStateSave();
+    SYNC.status = 'online';
+  }catch(e){
+    console.warn('sync push', e); SYNC.lastError = (e && e.message) || String(e);
+    SYNC.status = (e && /permission/i.test(SYNC.lastError)) ? 'error' : 'offline';
+  }finally{
+    SYNC.busy = false;
+    if(SYNC.again){ SYNC.again = false; syncSchedule(800); }
+    updateSyncDot();
+  }
+}
+function syncSchedule(ms){
+  if(!SYNC.cfg || !SYNC.backend || !SYNC.user) { updateSyncDot(); return; }
+  clearTimeout(SYNC.timer);
+  SYNC.timer = setTimeout(syncPush, ms==null ? 1500 : ms);
+  updateSyncDot();
+}
+
+/* ----- what arrived from the team ----- */
+function syncFindLocal(col, rid){ return (DB[col]||[]).find(r=>r.id===rid); }
+async function syncApply(d){
+  if(!d || !d.col) return;
+  const col = d.col, rid = d.rid, key = col+'/'+rid;
+  if(SYNC_SINGLES.includes(col)){
+    if(d.u <= (SYNC.state.singleU[col]||0)) return;
+    const local = col==='settings' ? settingsForSync() : (col==='catalog' ? DB.catalog : (col==='estLib' ? DB.estLib : { nextNumber: DB.settings.nextNumber||1, nextInvoiceNumber: DB.settings.nextInvoiceNumber||1 }));
+    const dirty = local!=null && SYNC.state.sig[key]!==undefined && SYNC.state.sig[key] !== hash53(jsonFor(local));
+    if(dirty) return;
+    const obj = await syncDetok(d.json);
+    if(col==='settings') Object.assign(DB.settings, obj);
+    else if(col==='catalog') DB.catalog = obj;
+    else if(col==='estLib') DB.estLib = obj;
+    else { DB.settings.nextNumber = Math.max(DB.settings.nextNumber||1, obj.nextNumber||1); DB.settings.nextInvoiceNumber = Math.max(DB.settings.nextInvoiceNumber||1, obj.nextInvoiceNumber||1); }
+    const now = col==='settings' ? settingsForSync() : (col==='catalog' ? DB.catalog : (col==='estLib' ? DB.estLib : { nextNumber: DB.settings.nextNumber, nextInvoiceNumber: DB.settings.nextInvoiceNumber }));
+    SYNC.state.sig[key] = hash53(jsonFor(now)); SYNC.state.singleU[col] = d.u;
+    return true;
+  }
+  if(!SYNC_COLS.includes(col)) return;
+  const local = syncFindLocal(col, rid);
+  if(local){
+    if(d.u <= (local._u||0)) return;                                   // we already have this or newer
+    if(SYNC.state.sig[key] !== hash53(jsonFor(local))) return;         // unsent local edits win and go up next
+  }
+  if(d.del){
+    if(local) DB[col] = DB[col].filter(r=>r.id!==rid);
+    delete SYNC.state.sig[key];
+    return true;
+  }
+  const obj = await syncDetok(d.json);
+  obj._u = d.u;
+  const i = (DB[col]||[]).findIndex(r=>r.id===rid);
+  if(i>=0) DB[col][i] = obj; else DB[col].push(obj);
+  SYNC.state.sig[key] = hash53(jsonFor(obj));
+  return true;
+}
+function syncEnqueue(changes){
+  SYNC.chain = SYNC.chain.then(async ()=>{
+    let changed = false;
+    for(const c of changes){
+      if(c.type==='removed') continue;
+      try{ if(await syncApply(c.data)) changed = true; }catch(e){ console.warn('sync apply', e); }
+    }
+    if(changed){ persistLocal(); syncStateSave(); syncRefreshUI(); }
+  });
+  return SYNC.chain;
+}
+function syncRefreshUI(){
+  const active = id=>{ const e = document.getElementById(id); return e && e.classList.contains('active'); };
+  const map = { 'screen-projects':()=>renderProjects(), 'screen-sheets':()=>renderSheetsList(), 'screen-quotes':()=>renderQuotesList(), 'screen-invoices':()=>renderInvoicesList(),
+    'screen-staff':()=>renderStaffList(), 'screen-stock':()=>renderStockList(), 'screen-more':()=>renderMore(), 'screen-vendors':()=>renderVendors(), 'screen-gallery':()=>renderGallery(),
+    'screen-estimates':()=>renderEstimates(), 'screen-project':()=>{ if(currentProjectId) renderProjectDetail(currentProjectId); }, 'screen-staff-detail':()=>renderStaffDetail(),
+    'screen-vendor-detail':()=>renderVendorDetail(), 'screen-stock-detail':()=>renderStockDetail() };
+  Object.keys(map).forEach(id=>{ if(active(id)){ try{ map[id](); }catch(e){ console.warn(e); } } });
+  updateSyncDot();
+}
+function syncStartListening(){
+  SYNC.unsubs.forEach(u=>{ try{ u(); }catch(e){} }); SYNC.unsubs = [];
+  SYNC_COLS.concat(SYNC_SINGLES).forEach(col=>{
+    if(!roleCan(SYNC.role, col, 'r')) return;
+    SYNC.unsubs.push(SYNC.backend.watch(col, changes=>syncEnqueue(changes.map(c=>({ type:c.type, data:c.data })))));
+  });
+}
+
+/* ----- sign-in state ----- */
+async function syncOnAuth(user){
+  SYNC.user = user;
+  if(!user){
+    SYNC.role = ''; SYNC.status = 'signedout';
+    SYNC.unsubs.forEach(u=>{ try{ u(); }catch(e){} }); SYNC.unsubs = [];
+    applyRoleUI(); showLogin(); updateSyncDot(); return;
+  }
+  hideLogin();
+  if(SYNC.state.uid && SYNC.state.uid!==user.uid){ SYNC.state = { sig:{}, photos:{}, singleU:{}, role:'', uid:user.uid, lastSync:0 }; }
+  SYNC.state.uid = user.uid;
+  let role = '';
+  try{
+    const adminUid = await SYNC.backend.getAdmin();
+    if(adminUid && adminUid===user.uid) role = 'admin';
+    else { const p = await SYNC.backend.getUser(user.uid); role = (p && ROLE_RW[p.role]) ? p.role : ''; }
+    SYNC.state.role = role;
+  }catch(e){ role = SYNC.state.role || ''; SYNC.lastError = (e && e.message) || ''; }
+  SYNC.role = role;
+  if(!role){ SYNC.status = 'noaccess'; syncStateSave(); applyRoleUI(); showLogin('This account has no access yet. Ask the administrator to add you as a team member.'); updateSyncDot(); return; }
+  SYNC.status = 'online'; syncStateSave();
+  applyRoleUI();
+  syncStartListening();
+  syncSchedule(500);
+  updateSyncDot();
+  if(document.getElementById('screen-settings') && currentTab==='settings') renderSettings();
+}
+async function syncInit(){
+  SYNC.cfg = syncCfgLoad();
+  SYNC.state = syncStateLoad();
+  if(!SYNC.cfg){ SYNC.status = 'off'; applyRoleUI(); updateSyncDot(); return; }
+  SYNC.status = 'loading'; SYNC.role = SYNC.state.role || '';
+  applyRoleUI(); updateSyncDot();
+  try{
+    SYNC.backend = (typeof window!=='undefined' && window.__syncBackendFactory) ? window.__syncBackendFactory() : firebaseBackend();
+    await SYNC.backend.init(SYNC.cfg);
+    SYNC.backend.onAuth(u=>{ syncOnAuth(u); });
+  }catch(e){
+    console.warn('sync init', e); SYNC.status = 'offline'; SYNC.lastError = (e && e.message) || String(e);
+    if(!SYNC.state.role) showLogin('Cannot reach the team server. Check your internet connection.');
+    updateSyncDot();
+  }
+}
+function syncNow(){ if(!SYNC.user){ toast('Sign in first'); return; } syncPush().then(()=>{ toast(SYNC.status==='online' ? 'Synced' : 'Could not sync: '+(SYNC.lastError||'offline')); renderSettingsIfOpen(); }); }
+function renderSettingsIfOpen(){ if(currentTab==='settings') renderSettings(); }
+if(typeof window!=='undefined' && typeof window.addEventListener==='function'){
+  window.addEventListener('online', ()=>{ if(SYNC.cfg && SYNC.user) syncSchedule(300); });
+  setInterval(()=>{ if(SYNC.cfg && SYNC.user && SYNC.status!=='error' && syncPendingCount()>0) syncSchedule(200); }, 60000);
+}
+
+/* ----- roles in the interface ----- */
+function syncRoleNow(){ return SYNC.cfg ? (SYNC.role || (SYNC.state && SYNC.state.role) || '') : 'admin'; }
+function guardTab(tab){
+  if(!SYNC.cfg) return tab;
+  const r = syncRoleNow();
+  if(!ROLE_TABS[r]) return tab==='more' ? 'more' : 'more';
+  const moreMap = { estimates:'estimates', estlib:'estimates', vendors:'vendors', gallery:'gallery', settings:'settings', team:'team' };
+  if(ROLE_TABS[r].includes(tab)) return tab;
+  if(tab==='more') return tab;
+  if(moreMap[tab]) return ROLE_MORE[r].includes(moreMap[tab]) ? tab : ROLE_TABS[r][0];
+  return ROLE_TABS[r][0];
+}
+function applyRoleUI(){
+  const r = syncRoleNow();
+  document.querySelectorAll('.tabbtn').forEach(b=>{
+    const t = b.getAttribute ? b.getAttribute('data-tab') : '';
+    b.style.display = (!SYNC.cfg || (ROLE_TABS[r] && ROLE_TABS[r].includes(t))) ? '' : 'none';
+  });
+}
+function moreAllowed(item){ return !SYNC.cfg || (ROLE_MORE[syncRoleNow()]||[]).includes(item); }
+function renderMore(){
+  const ps = payablesSummary();
+  const tile = (item, onclick, title, meta)=> moreAllowed(item) ? `<div class="card tap" onclick="${onclick}"><div class="row"><div><div class="title">${title}</div><div class="meta">${meta}</div></div><div class="chev">&rsaquo;</div></div></div>` : '';
+  document.getElementById('moreList').innerHTML =
+    tile('estimates', "goTab('estimates')", 'Estimator', `${DB.estimates.length} estimate${DB.estimates.length===1?'':'s'} &middot; materials, coverage, labour, tools and consumables &rarr; cost and price`) +
+    tile('vendors', "goTab('vendors')", 'Vendors &amp; payables', `${DB.vendors.length} vendor${DB.vendors.length===1?'':'s'} &middot; to pay <b>${money(ps.toPay)}</b>${ps.overdue>0.005?' &middot; <span style="color:var(--red);">overdue '+money(ps.overdue)+'</span>':''}`) +
+    tile('gallery', "galleryProject='all'; galleryType='all'; goTab('gallery')", 'Gallery', `${galleryItems().length} photos from surveys, quotes, attendance, bills and payments &middot; add site photos`) +
+    tile('team', "goTab('team')", 'Team &amp; access', SYNC.cfg ? 'Add team members, set what each person can see' : 'Share data with your team — set up in Settings') +
+    tile('account', "openAccount()", 'My account', SYNC.user ? esc(SYNC.user.email||'')+' &middot; '+esc(ROLE_LABEL[syncRoleNow()]||'') : 'Sign in') +
+    tile('settings', "goTab('settings')", 'Settings', 'Company details, bank details, numbering, product catalog, backup, team sync, install');
+}
+function updateSyncDot(){
+  const el = document.getElementById('syncDot'); if(!el) return;
+  if(!SYNC.cfg){ el.style.display = 'none'; return; }
+  const pend = SYNC.role ? syncPendingCount() : 0;
+  let color = '#2F7A54', title = 'Synced';
+  if(SYNC.status==='signedout' || SYNC.status==='noaccess' || SYNC.status==='loading'){ color = '#9AA3AE'; title = 'Not signed in'; }
+  else if(SYNC.status==='error'){ color = '#C0392B'; title = 'Sync problem: '+SYNC.lastError; }
+  else if(SYNC.status==='offline'){ color = '#B45F06'; title = 'Offline — changes are saved on this phone and will sync later'; }
+  else if(pend>0){ color = '#E0A800'; title = pend+' change'+(pend===1?'':'s')+' waiting to sync'; }
+  el.style.display = 'inline-block'; el.style.background = color; el.title = title;
+}
+
+/* ----- login ----- */
+let loginEl = null;
+function hideLogin(){ if(loginEl){ loginEl.remove(); loginEl = null; } }
+function showLogin(message){
+  hideLogin();
+  const ov = document.createElement('div');
+  ov.className = 'loginov';
+  ov.innerHTML = `<div class="logincard">
+    <div class="disp" style="font-size:22px; margin-bottom:4px;">${esc(DB.settings.companyName||'Vamshi Arts')}</div>
+    <div class="meta" style="margin-bottom:12px;">Sign in to see your team's data</div>
+    ${message?`<div class="meta" style="color:var(--red); font-weight:700; margin-bottom:10px;">${esc(message)}</div>`:''}
+    <label>Email</label><input type="email" id="lg-email" autocomplete="username" placeholder="you@example.com">
+    <label>Password</label><input type="password" id="lg-pass" autocomplete="current-password">
+    <div id="lg-err" class="meta" style="color:var(--red); min-height:18px;"></div>
+    <button class="btn block" onclick="syncDoLogin()">Sign in</button>
+    <div style="display:flex; justify-content:space-between; margin-top:12px; font-size:12.5px;">
+      <a class="linklike" href="#" onclick="syncForgot(); return false;">Forgot password?</a>
+      <a class="linklike" href="#" onclick="syncSetupAdminForm(); return false;">First time: set up administrator</a>
+    </div>
+  </div>`;
+  document.body.appendChild(ov);
+  loginEl = ov;
+}
+function loginVal(id){ const e = document.getElementById(id); return e ? String(e.value||'').trim() : ''; }
+function loginErr(msg){ const e = document.getElementById('lg-err'); if(e) e.textContent = msg; }
+function friendlyAuthError(e){
+  const c = (e && e.code) || '', m = (e && e.message) || String(e);
+  if(/wrong-password|invalid-credential|user-not-found|invalid-login/.test(c+m)) return 'Email or password is not correct.';
+  if(/network|unavailable/.test(c+m)) return 'No internet connection.';
+  if(/too-many/.test(c+m)) return 'Too many attempts — wait a few minutes.';
+  if(/email-already/.test(c+m)) return 'That email already has an account — use Sign in.';
+  if(/weak-password/.test(c+m)) return 'Choose a longer password (at least 6 characters).';
+  if(/invalid-email/.test(c+m)) return 'That email address is not valid.';
+  return m;
+}
+async function syncDoLogin(){
+  const email = loginVal('lg-email'), pass = loginVal('lg-pass');
+  if(!email || !pass){ loginErr('Enter your email and password.'); return; }
+  loginErr('Signing in…');
+  try{ await SYNC.backend.signIn(email, pass); }catch(e){ loginErr(friendlyAuthError(e)); }
+}
+async function syncForgot(){
+  const email = loginVal('lg-email');
+  if(!email){ loginErr('Type your email above first.'); return; }
+  try{ await SYNC.backend.sendReset(email); loginErr('Password reset email sent — check your inbox.'); }catch(e){ loginErr(friendlyAuthError(e)); }
+}
+function syncSetupAdminForm(){
+  const card = loginEl && loginEl.querySelector('.logincard'); if(!card) return;
+  card.innerHTML = `<div class="disp" style="font-size:20px; margin-bottom:4px;">Set up administrator</div>
+    <div class="meta" style="margin-bottom:10px;">Only for the very first person (the business owner). This creates the administrator account for your team data.</div>
+    <label>Your name</label><input type="text" id="lg-name">
+    <label>Email</label><input type="email" id="lg-email" autocomplete="username">
+    <label>Choose a password (6+ characters)</label><input type="password" id="lg-pass" autocomplete="new-password">
+    <div id="lg-err" class="meta" style="color:var(--red); min-height:18px;"></div>
+    <button class="btn block" onclick="syncDoSetupAdmin()">Create administrator account</button>
+    <div style="margin-top:12px; font-size:12.5px;"><a class="linklike" href="#" onclick="showLogin(); return false;">&larr; Back to sign in</a></div>`;
+}
+async function syncDoSetupAdmin(){
+  const name = loginVal('lg-name'), email = loginVal('lg-email'), pass = loginVal('lg-pass');
+  if(!email || pass.length<6){ loginErr('Enter your email and a password of at least 6 characters.'); return; }
+  loginErr('Creating account…');
+  try{
+    const existing = await SYNC.backend.getAdmin();
+    if(existing){ loginErr('An administrator already exists. Use Sign in (or ask the administrator to add you).'); return; }
+    const cred = await SYNC.backend.createUser(email, pass);
+    await SYNC.backend.setAdmin(cred.uid);
+    await SYNC.backend.setUser(cred.uid, { email, name: name||email, role:'admin', createdAt: Date.now() });
+    await syncOnAuth({ uid: cred.uid, email });     // the sign-in event fired before the admin record existed, so check the role again
+    toast('Administrator account created');
+  }catch(e){ loginErr(friendlyAuthError(e)); }
+}
+function syncSignOut(){
+  if(!confirm('Sign out? Data stays on this phone but stops syncing until you sign in again.')) return;
+  SYNC.backend.signOut().then(()=>{ closeModal && closeModal('modal-generic'); });
+}
+
+/* ----- settings card, account, rules ----- */
+function parseFirebaseConfig(text){
+  let s = String(text||'').trim();
+  if(!s) return null;
+  if(s.indexOf('{')<0){ try{ s = atob(s.replace(/\s+/g,'')); }catch(e){ return null; } }
+  const a = s.indexOf('{'), b = s.lastIndexOf('}');
+  if(a<0 || b<a) return null;
+  s = s.slice(a, b+1).replace(/\/\/.*$/gm,'').replace(/([{,]\s*)([A-Za-z_][A-Za-z0-9_]*)\s*:/g,'$1"$2":').replace(/'/g,'"').replace(/,\s*}/g,'}');
+  try{
+    const o = JSON.parse(s);
+    if(!o.apiKey || !o.projectId || !o.appId) return null;
+    return o;
+  }catch(e){ return null; }
+}
+function syncSaveConfig(){
+  const cfg = parseFirebaseConfig(document.getElementById('sy-cfg').value);
+  if(!cfg){ toast('That does not look like the Firebase config — copy the whole block starting with const firebaseConfig'); return; }
+  localStorage.setItem(SYNC_CFG_KEY, JSON.stringify(cfg));
+  toast('Saved — connecting…');
+  syncInit().then(()=>renderSettingsIfOpen());
+  renderSettingsIfOpen();
+}
+function syncDisconnect(){
+  if(!confirm('Disconnect this phone from team sync? Your data stays on this phone; nothing more is shared.')) return;
+  try{ SYNC.backend && SYNC.backend.signOut && SYNC.backend.signOut(); }catch(e){}
+  SYNC.unsubs.forEach(u=>{ try{ u(); }catch(e){} }); SYNC.unsubs = [];
+  localStorage.removeItem(SYNC_CFG_KEY); localStorage.removeItem(SYNC_KEY);
+  SYNC.cfg = null; SYNC.backend = null; SYNC.user = null; SYNC.role = ''; SYNC.status = 'off'; SYNC.state = syncStateLoad();
+  hideLogin(); applyRoleUI(); updateSyncDot(); renderSettingsIfOpen();
+}
+function syncCopy(text, okMsg){
+  if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(()=>toast(okMsg), ()=>toast('Could not copy'));
+  else toast('Copy is not available on this browser');
+}
+function buildFirestoreRules(){
+  const list = a => '[' + a.map(x=>"'"+x+"'").join(', ') + ']';
+  const roles = ['manager','accountant'];
+  const readExpr = roles.map(r=>`(myRole() == '${r}' && col in ${list(ROLE_RW[r].r)})`).join(' || ');
+  const writeExpr = roles.map(r=>`(myRole() == '${r}' && col in ${list(ROLE_RW[r].w)})`).join(' || ');
+  return `rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function adminDoc() { return /databases/$(database)/documents/config/admin; }
+    function isAdmin() { return signedIn() && exists(adminDoc()) && get(adminDoc()).data.uid == request.auth.uid; }
+    function profilePath() { return /databases/$(database)/documents/users/$(request.auth.uid); }
+    function hasProfile() { return signedIn() && exists(profilePath()); }
+    function myRole() { return get(profilePath()).data.role; }
+    function canRead(col) { return isAdmin() || (hasProfile() && (${readExpr})); }
+    function canWrite(col) { return isAdmin() || (hasProfile() && (${writeExpr})); }
+
+    match /config/admin {
+      allow read: if signedIn();
+      allow create: if signedIn() && !exists(adminDoc()) && request.resource.data.uid == request.auth.uid;
+    }
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow create: if signedIn() && (isAdmin() || (request.auth.uid == uid && exists(adminDoc()) && get(adminDoc()).data.uid == uid));
+      allow update, delete: if isAdmin();
+    }
+    match /records/{id} {
+      allow read: if canRead(resource.data.col);
+      allow create: if canWrite(request.resource.data.col);
+      allow update: if canWrite(resource.data.col) && canWrite(request.resource.data.col);
+      allow delete: if false;
+    }
+    match /photos/{id} {
+      allow read, create: if isAdmin() || hasProfile();
+      allow update, delete: if false;
+    }
+  }
+}
+`;
+}
+function syncCardHTML(){
+  const head = `<div class="section-title"><h2>Team <b>sync</b></h2></div>`;
+  if(!SYNC.cfg){
+    return head + `<div class="card">
+      <div class="small-note" style="margin:0 0 8px;">Share projects, quotations, invoices, attendance and stock between your phones. You create a free Firebase project once, then paste its config here.</div>
+      <label>Firebase config</label>
+      <textarea id="sy-cfg" placeholder="Paste the block that starts with: const firebaseConfig = { ... }" style="min-height:110px; font-size:12px;"></textarea>
+      <button class="btn block" style="margin-top:8px;" onclick="syncSaveConfig()">Save &amp; connect</button>
+      <button class="btn ghost block" style="margin-top:8px;" onclick="syncCopy(buildFirestoreRules(), 'Security rules copied')">Copy security rules (paste them in Firebase first)</button>
+      <div class="hint">Team members can paste the same config (or a team setup code from here) on their phones, then sign in with the email you give them.</div>
+    </div>`;
+  }
+  const s = SYNC.status;
+  const state = s==='online' ? 'Connected' : (s==='offline' ? 'Offline — will sync later' : (s==='error' ? 'Problem: '+esc(SYNC.lastError) : (s==='noaccess' ? 'No access yet' : (s==='signedout' ? 'Not signed in' : 'Connecting…'))));
+  const last = SYNC.state && SYNC.state.lastSync ? new Date(SYNC.state.lastSync).toLocaleString('en-IN') : 'not yet';
+  const admin = syncRoleNow()==='admin';
+  return head + `<div class="card">
+    <div class="title" style="font-size:15px;">${state}</div>
+    <div class="meta">${SYNC.user?esc(SYNC.user.email||'')+' &middot; '+esc(ROLE_LABEL[syncRoleNow()]||'no role'):'Sign in to continue'}</div>
+    <div class="meta">Last upload: ${last} &middot; ${syncPendingCount()} change(s) waiting</div>
+    <div class="actionbar">
+      <button class="btn sm yellow" onclick="syncNow()">Sync now</button>
+      <button class="btn sm ghost" onclick="syncSignOut()">Sign out</button>
+      <button class="btn sm danger" onclick="syncDisconnect()">Disconnect</button>
+    </div>
+    ${admin?`<div class="actionbar" style="margin-top:6px;">
+      <button class="btn sm ghost" onclick="syncCopy(buildFirestoreRules(), 'Security rules copied')">Copy security rules</button>
+      <button class="btn sm ghost" onclick="syncCopy(btoa(JSON.stringify(SYNC.cfg)), 'Team setup code copied')">Copy team setup code</button>
+    </div>
+    <div class="hint">Security rules: in the Firebase console open Firestore Database &rarr; Rules, paste them, and press Publish. They decide who can read and write what.</div>`:''}
+  </div>`;
+}
+function openAccount(){
+  openGeneric(`
+    <div class="modal-head"><h3>My account</h3><button class="close-x" onclick="closeModal('modal-generic')">&times;</button></div>
+    <div class="title" style="font-size:16px;">${SYNC.user?esc(SYNC.user.email||''):'Not signed in'}</div>
+    <div class="meta">${esc(ROLE_LABEL[syncRoleNow()]||'')} &middot; ${SYNC.status==='online'?'connected':'offline'}</div>
+    <div class="meta">${syncPendingCount()} change(s) waiting to sync</div>
+    <div class="actionbar"><button class="btn" onclick="syncNow(); closeModal('modal-generic');">Sync now</button><button class="btn danger" onclick="syncSignOut()">Sign out</button></div>`);
+}
+
+/* ----- team members (administrator) ----- */
+async function renderTeam(){
+  const el = document.getElementById('teamList');
+  if(!SYNC.cfg || syncRoleNow()!=='admin'){ el.innerHTML = `<div class="empty"><b>Team sync is not set up</b>Open Settings → Team sync and connect your Firebase project first.</div>`; return; }
+  el.innerHTML = `<div class="empty">Loading…</div>`;
+  try{
+    const users = await SYNC.backend.listUsers();
+    users.sort((a,b)=>(a.name||a.email||'').localeCompare(b.name||b.email||''));
+    el.innerHTML = users.map(u=>`<div class="card"><div class="row">
+      <div style="min-width:0;"><div class="title" style="font-size:15px;">${esc(u.name||u.email)}</div><div class="meta">${esc(u.email||'')}</div></div>
+      ${u.role==='admin' ? `<span class="tag sent">Administrator</span>` : `<select onchange="teamSetRole('${u.uid}', this.value)" style="width:auto;">
+        ${['manager','accountant','disabled'].map(r=>`<option value="${r}" ${u.role===r?'selected':''}>${r==='disabled'?'No access':ROLE_LABEL[r]}</option>`).join('')}</select>`}
+    </div>${u.role==='admin'?'':`<div class="actionbar" style="margin-top:6px;"><button class="btn sm ghost" onclick="teamReset('${esc(u.email||'')}')">Send password reset</button></div>`}</div>`).join('') || `<div class="empty">No team members yet.</div>`;
+  }catch(e){ el.innerHTML = `<div class="empty"><b>Could not load the team</b>${esc((e&&e.message)||'')}</div>`; }
+}
+async function teamSetRole(uid, role){
+  try{ await SYNC.backend.setUser(uid, { role }); toast('Access updated'); }catch(e){ toast('Could not update: '+((e&&e.message)||'')); }
+  renderTeam();
+}
+async function teamReset(email){
+  try{ await SYNC.backend.sendReset(email); toast('Password reset email sent'); }catch(e){ toast(friendlyAuthError(e)); }
+}
+function openTeamAdd(){
+  openGeneric(`
+    <div class="modal-head"><h3>Add team member</h3><button class="close-x" onclick="closeModal('modal-generic')">&times;</button></div>
+    <label>Name</label><input type="text" id="tm-name">
+    <label>Email</label><input type="email" id="tm-email" autocomplete="off">
+    <label>Temporary password (6+ characters)</label><input type="text" id="tm-pass" autocomplete="off">
+    <label>Role</label>
+    <select id="tm-role"><option value="manager">Manager / supervisor — projects, surveys, quotes, attendance, stock, spending</option><option value="accountant">Accountant — invoices, payments, vendors, staff pay, spending</option></select>
+    <div class="hint">Give them the password and the team setup code (Settings → Team sync → Copy team setup code). They can change the password with “Forgot password”.</div>
+    <div class="actionbar"><button class="btn block" onclick="teamAdd()">Create account</button></div>`);
+}
+async function teamAdd(){
+  const name = loginVal('tm-name'), email = loginVal('tm-email'), pass = loginVal('tm-pass'), role = document.getElementById('tm-role').value;
+  if(!email || pass.length<6){ toast('Enter an email and a password of at least 6 characters'); return; }
+  try{
+    const cred = await SYNC.backend.createMember(email, pass);
+    await SYNC.backend.setUser(cred.uid, { email, name: name||email, role, createdAt: Date.now() });
+    closeModal('modal-generic'); toast('Team member added'); renderTeam();
+  }catch(e){ toast(friendlyAuthError(e)); }
+}
+
+/* ----- the real Firebase connection (loaded only when team sync is switched on) ----- */
+function loadScriptOnce(src){
+  return new Promise((resolve, reject)=>{
+    const s = document.createElement('script'); s.src = src; s.onload = resolve; s.onerror = ()=>reject(new Error('Could not load '+src));
+    document.head.appendChild(s);
+  });
+}
+async function loadFirebaseSdk(){
+  if(window.firebase && window.firebase.firestore) return;
+  const base = 'https://www.gstatic.com/firebasejs/'+FB_VERSION+'/';
+  await loadScriptOnce(base+'firebase-app-compat.js');
+  await loadScriptOnce(base+'firebase-auth-compat.js');
+  await loadScriptOnce(base+'firebase-firestore-compat.js');
+}
+function firebaseBackend(){
+  let db, auth, cfg;
+  return {
+    async init(c){
+      cfg = c; await loadFirebaseSdk();
+      firebase.initializeApp(c); auth = firebase.auth(); db = firebase.firestore();
+      try{ await db.enablePersistence({ synchronizeTabs:true }); }catch(e){ /* another tab or unsupported — fine */ }
+    },
+    onAuth(cb){ return auth.onAuthStateChanged(u=>cb(u ? { uid:u.uid, email:u.email } : null)); },
+    signIn:(e,p)=>auth.signInWithEmailAndPassword(e,p),
+    signOut:()=>auth.signOut(),
+    sendReset:(e)=>auth.sendPasswordResetEmail(e),
+    async createUser(e,p){ const c = await auth.createUserWithEmailAndPassword(e,p); return { uid: c.user.uid }; },
+    async createMember(e,p){
+      const app2 = firebase.initializeApp(cfg, 'member-'+Date.now());
+      try{ const a2 = firebase.auth(app2); const c = await a2.createUserWithEmailAndPassword(e,p); const uid = c.user.uid; await a2.signOut(); return { uid }; }
+      finally{ try{ await app2.delete(); }catch(x){} }
+    },
+    async getAdmin(){ const s = await db.doc('config/admin').get(); return s.exists ? s.data().uid : null; },
+    setAdmin:(uid)=>db.doc('config/admin').set({ uid, createdAt: Date.now() }),
+    async getUser(uid){ const s = await db.doc('users/'+uid).get(); return s.exists ? s.data() : null; },
+    setUser:(uid,d)=>db.doc('users/'+uid).set(d, { merge:true }),
+    async listUsers(){ const s = await db.collection('users').get(); return s.docs.map(d=>Object.assign({ uid:d.id }, d.data())); },
+    watch(col, cb){
+      return db.collection('records').where('col','==',col).onSnapshot(snap=>{
+        cb(snap.docChanges().map(c=>({ type:c.type, id:c.doc.id, data:c.doc.data() })));
+      }, err=>{ console.warn('watch '+col, err); SYNC.lastError = (err && err.message) || ''; if(/permission/i.test(SYNC.lastError)){ SYNC.status = 'error'; updateSyncDot(); } });
+    },
+    setRecord:(id,d)=>db.collection('records').doc(id).set(d),
+    async getPhoto(id){ const s = await db.collection('photos').doc(id).get(); return s.exists ? s.data().data : null; },
+    setPhoto:(id,data)=>db.collection('photos').doc(id).set({ data })
+  };
+}
+
 /* ---------- init ---------- */
 migrateLegacyPaid();
+syncInit();
 goTab('projects');
 </script>
 </body>

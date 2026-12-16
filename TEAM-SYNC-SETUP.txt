@@ -1,0 +1,56 @@
+TEAM SYNC - ONE-TIME SETUP (about 15 minutes, free)
+===================================================
+Do this on your phone, in Chrome. You only do it once for the whole team.
+
+BEFORE YOU START
+  In the app: Settings -> Export backup. Keep that file safe.
+
+1. CREATE THE FIREBASE PROJECT
+   - Open console.firebase.google.com and sign in with a Google account.
+   - Create a project (name: vamshi-arts). Turn Google Analytics OFF. Create.
+
+2. TURN ON LOGINS
+   - Build -> Authentication -> Get started -> Sign-in method
+   - Email/Password -> Enable -> Save.
+
+3. CREATE THE DATABASE
+   - Build -> Firestore Database -> Create database.
+   - Pick a location (if one asks for billing, pick another).
+   - Start in PRODUCTION mode -> Create.
+
+4. PASTE THE SECURITY RULES  (they decide who can see what)
+   - Firestore Database -> Rules tab.
+   - Delete everything there, paste the rules (open the file firestore.rules from this
+     package, or in the app: Settings -> Team sync -> "Copy security rules").
+   - Press Publish.
+
+5. GET THE CONFIG
+   - Project settings (gear icon) -> General -> Your apps -> tap the web icon  </>
+   - App nickname: vamshi-arts-web. Register app.
+   - Copy the whole block that starts with  const firebaseConfig = {
+
+6. CONNECT THE APP
+   - In the app: Settings -> Team sync -> paste the config -> Save & connect.
+   - A sign-in screen appears. Tap "First time: set up administrator", enter your name,
+     email and a password. You are now the administrator.
+   - Your data uploads automatically (the round dot at the top turns green when synced).
+
+7. ADD YOUR TEAM
+   - More -> Team & access -> + : name, email, temporary password, role.
+       Manager    : projects, surveys, quotations, attendance, stock, spending
+       Accountant : invoices, payments, vendors, staff pay, spending
+   - Settings -> Team sync -> "Copy team setup code" and send it with their email and password.
+
+8. EACH TEAM MEMBER
+   - Installs the app from your web address.
+   - Settings -> Team sync -> paste the team setup code -> Save & connect -> Sign in.
+
+GOOD TO KNOW
+  - Works offline; changes upload when there is signal. The dot: green = synced,
+    yellow = changes waiting, orange = offline, grey = not signed in, red = problem.
+  - Photos are uploaded as separate small files; the first sync can take a few minutes.
+  - Managers and accountants can see staff salary details (they need them for attendance
+    and payments). Site staff do not log in; a manager marks their attendance.
+  - Quotation / invoice numbers are shared, but if two people create one in the same second
+    they can get the same number - rare, easy to correct.
+  - Restoring a backup while team sync is on also changes the shared data - the app warns you.

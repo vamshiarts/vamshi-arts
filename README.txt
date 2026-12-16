@@ -43,3 +43,6 @@ GOOD TO KNOW
   - Anyone who knows the address can open the app, but your business data is never on
     the server - only on your phone. Do not post the address publicly.
   - Back up often: Settings -> Export backup.
+
+TEAM SYNC (optional)
+  See TEAM-SYNC-SETUP.txt for connecting phones so the team shares the same data.
