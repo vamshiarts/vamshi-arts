@@ -1,7 +1,7 @@
 /* Vamshi Arts - service worker.
    Keeps the app opening offline. The page itself is fetched from the network first, so a new
    version you upload shows up the next time the app is opened with signal. */
-const VERSION = 'va-app-v6';       // change this number when you upload a new version
+const VERSION = 'va-app-v7';       // change this number when you upload a new version
 const LIBS = 'va-libs-v1';         // PDF / Word / font libraries (kept between versions)
 const CORE = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 

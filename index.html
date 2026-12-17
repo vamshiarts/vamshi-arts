@@ -4986,7 +4986,7 @@ function saveMove(){
 }
 
 /* ============ INSTALLABLE APP (PWA) ============ */
-const APP_VERSION = '6 (2026-12-15)';   // shown in Settings so you can confirm an update arrived
+const APP_VERSION = '7 (2026-12-17)';   // shown in Settings so you can confirm an update arrived
 let deferredInstall = null;
 function isStandalone(){
   try{ return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || !!navigator.standalone; }catch(e){ return false; }
@@ -6896,10 +6896,13 @@ function syncSignOut(){
 function parseFirebaseConfig(text){
   let s = String(text||'').trim();
   if(!s) return null;
-  if(s.indexOf('{')<0){ try{ s = atob(s.replace(/\s+/g,'')); }catch(e){ return null; } }
-  const a = s.indexOf('{'), b = s.lastIndexOf('}');
+  if(s.indexOf('apiKey')<0 && s.indexOf('{')<0){ try{ s = atob(s.replace(/\s+/g,'')); }catch(e){ return null; } }
+  /* Firebase shows the config inside other code (import lines, script tags), so find the block around apiKey */
+  const k = s.indexOf('apiKey');
+  if(k<0) return null;
+  const a = s.lastIndexOf('{', k), b = s.indexOf('}', k);
   if(a<0 || b<a) return null;
-  s = s.slice(a, b+1).replace(/\/\/.*$/gm,'').replace(/([{,]\s*)([A-Za-z_][A-Za-z0-9_]*)\s*:/g,'$1"$2":').replace(/'/g,'"').replace(/,\s*}/g,'}');
+  s = s.slice(a, b+1).replace(/^\s*\/\/.*$/gm,'').replace(/([{,]\s*)["']?([A-Za-z_][A-Za-z0-9_]*)["']?\s*:/g,'$1"$2":').replace(/'/g,'"').replace(/,\s*}/g,'}');
   try{
     const o = JSON.parse(s);
     if(!o.apiKey || !o.projectId || !o.appId) return null;
