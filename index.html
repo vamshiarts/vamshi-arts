@@ -276,13 +276,35 @@
   .syncdot{width:10px; height:10px; border-radius:50%; margin-right:8px; flex:0 0 auto; border:1.5px solid rgba(255,255,255,.7);}
   .loginov{position:fixed; inset:0; z-index:200; background:rgba(21,42,71,.96); display:flex; align-items:center; justify-content:center; padding:20px; overflow:auto;}
   .logincard{background:#fff; border-radius:14px; padding:22px 20px; width:100%; max-width:380px;}
+
+  /* ---- activity badge, reports ---- */
+  .actbadge{background:#C0392B; color:#fff; font-size:11px; font-weight:700; border-radius:10px; padding:1px 7px; margin-right:8px; cursor:pointer; flex:0 0 auto;}
+  .reptable{width:100%; border-collapse:collapse; font-size:12.5px; background:#fff; border:1px solid var(--line); border-radius:8px;}
+  .reptable th{background:var(--navy); color:#fff; padding:7px 8px; text-align:left; font-weight:600; white-space:nowrap;}
+  .reptable td{padding:7px 8px; border-top:1px solid var(--line); white-space:nowrap;}
+  .reptable .r{text-align:right;}
+  .reptable tr.tot td{font-weight:700; background:#F3F2ED;}
+
+  /* ---- Photo measure ---- */
+  .pmviewer{position:fixed; inset:0; z-index:95; background:#111; display:flex; flex-direction:column;}
+  .pmscroll{flex:1; overflow:auto; background:#222; -webkit-overflow-scrolling:touch;}
+  .pmscroll canvas{touch-action:manipulation;}
+  .pmpanel{background:#1B2A41; color:#fff; padding:10px 12px 14px; max-height:48vh; overflow:auto;}
+  .pmstep{font-weight:700; color:#FFD54A; margin-bottom:6px; font-size:13px;}
+  .pmhint{font-size:11.5px; color:#B9C6D6; margin-top:4px;}
+  .pmmodes{display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px; align-items:center;}
+  .pmmodes button{background:#2C3E5C; color:#fff; border:none; border-radius:16px; padding:7px 12px; font-weight:600; font-size:13px; cursor:pointer;}
+  .pmmodes button.on{background:var(--yellow); color:var(--navy-deep);}
+  .pmnudge{display:flex; gap:6px; margin-top:6px;}
+  .pmnudge button{flex:1; background:#2C3E5C; color:#fff; border:none; border-radius:8px; padding:8px 0; font-size:16px; cursor:pointer;}
+  .pmres{background:rgba(255,255,255,.08); border-radius:8px; padding:8px 10px; margin-top:8px; font-size:14px; line-height:1.5;}
 </style>
 </head>
 <body>
 
 <div class="topbar">
   <div class="brand"><b>Vamshi Arts</b><span>Site &amp; Quote</span></div>
-  <div class="topright"><span id="syncDot" class="syncdot" style="display:none;"></span><div class="ctx" id="topCtx"></div><button class="gear" onclick="goTab('more')" title="More">&#9776;</button></div>
+  <div class="topright"><span id="actBadge" class="actbadge" style="display:none;" onclick="goTab('activity')"></span><span id="syncDot" class="syncdot" style="display:none;"></span><div class="ctx" id="topCtx"></div><button class="gear" onclick="goTab('more')" title="More">&#9776;</button></div>
 </div>
 
 <!-- PROJECTS -->
@@ -357,6 +379,33 @@
   <div id="vendorCards"></div>
 </div>
 <div class="screen" id="screen-vendor-detail"></div>
+
+<!-- ENQUIRIES -->
+<div class="screen" id="screen-leads">
+  <div class="section-title"><h2>Enquiries &amp; <b>Follow-ups</b></h2></div>
+  <div id="leadSummary"></div>
+  <input type="text" id="leadSearch" placeholder="Search enquiries…" oninput="leadSearch=this.value; renderLeadCards()" style="margin-bottom:10px;">
+  <div class="chips" id="leadChips"></div>
+  <div id="leadCards"></div>
+</div>
+
+<!-- TEAM ACTIVITY -->
+<div class="screen" id="screen-activity">
+  <div class="section-title"><h2>Team <b>activity</b></h2><button class="btn sm ghost" onclick="clearActivity()">Clear</button></div>
+  <div id="activityList"></div>
+</div>
+
+<!-- REPORTS -->
+<div class="screen" id="screen-reports">
+  <div class="section-title"><h2>Reports &amp; <b>Excel</b></h2></div>
+  <div id="repControls"></div>
+  <div id="repBody"></div>
+  <div class="actionbar">
+    <button class="btn yellow" onclick="repExportExcel()">Excel (all reports)</button>
+    <button class="btn ghost" onclick="repExportCSV()">CSV (this table)</button>
+    <button class="btn ghost" onclick="repOpenPDF()">PDF</button>
+  </div>
+</div>
 
 <!-- TEAM -->
 <div class="screen" id="screen-team">
@@ -549,6 +598,7 @@ function loadDB(){
       if(!data.gallery) data.gallery = [];
       if(!data.estimates) data.estimates = [];
       if(!('estLib' in data)) data.estLib = null;
+      if(!data.leads) data.leads = [];
       return data;
     }
   }catch(e){}
@@ -570,6 +620,7 @@ function loadDB(){
     gallery: [],
     estimates: [],
     estLib: null,
+    leads: [],
     catalog: defaultCatalog(),
     settings: defaultSettings()
   };
@@ -620,6 +671,9 @@ function goTab(tab){
   else if(tab==='quotes'){ document.getElementById('screen-quotes').classList.add('active'); renderQuotesList(); }
   else if(tab==='invoices'){ document.getElementById('screen-invoices').classList.add('active'); renderInvoicesList(); }
   else if(tab==='more'){ document.getElementById('screen-more').classList.add('active'); renderMore(); document.getElementById('fabBtn').style.display='none'; }
+  else if(tab==='leads'){ document.getElementById('screen-leads').classList.add('active'); renderLeads(); }
+  else if(tab==='activity'){ document.getElementById('screen-activity').classList.add('active'); renderActivity(); document.getElementById('fabBtn').style.display='none'; }
+  else if(tab==='reports'){ document.getElementById('screen-reports').classList.add('active'); renderReports(); document.getElementById('fabBtn').style.display='none'; }
   else if(tab==='estimates'){ document.getElementById('screen-estimates').classList.add('active'); renderEstimates(); }
   else if(tab==='team'){ document.getElementById('screen-team').classList.add('active'); renderTeam(); if(typeof syncRoleNow==='function' && syncRoleNow()!=='admin') document.getElementById('fabBtn').style.display='none'; }
   else if(tab==='estlib'){ document.getElementById('screen-estlib').classList.add('active'); renderEstLib(); document.getElementById('fabBtn').style.display='none'; }
@@ -641,6 +695,7 @@ document.getElementById('fabBtn').addEventListener('click', ()=>{
   else if(currentTab==='vendors') openVendorForm(null);
   else if(currentTab==='gallery') openGalleryAdd();
   else if(currentTab==='estimates') newEstimate();
+  else if(currentTab==='leads') openLeadForm(null);
   else if(currentTab==='team') openTeamAdd();
 });
 
@@ -960,6 +1015,7 @@ function renderSheetRows(){
           &#128193; Upload photo
           <input type="file" accept="image/*" multiple style="display:none" onchange="handleRowPhoto(event, ${idx})">
         </label>
+        <button type="button" class="photo-btn" onclick="openPhotoMeasure({kind:'row', idx:${idx}})">&#128208; Measure from photo</button>
         ${(r.photos||[]).map((p,pidx)=>`<span style="position:relative; display:inline-block;">
           <img src="${p}">
           <button class="rc-del" style="position:absolute; top:-8px; right:-8px; background:#fff; border-radius:50%; box-shadow:0 1px 3px rgba(0,0,0,.3);" onclick="editingSheet.rows[${idx}].photos.splice(${pidx},1); renderSheetRows();">&times;</button>
@@ -3054,7 +3110,7 @@ function importBackup(evt){
       const data = JSON.parse(e.target.result);
       if(!confirm('Import this backup? It will replace all current data on this device.')) return;
       if(SYNC.cfg && !confirm('Team sync is ON. Anything that is not in this backup will also be removed for your whole team. Only continue if you are sure this backup is the data you want everyone to have.')) return;
-      data.staff = data.staff||[]; data.attendance = data.attendance||[]; data.payments = data.payments||[]; data.expenses = data.expenses||[]; data.receipts = data.receipts||[]; data.stockItems = data.stockItems||[]; data.stockMoves = data.stockMoves||[]; data.vendors = data.vendors||[]; data.bills = data.bills||[]; data.vendorPayments = data.vendorPayments||[]; data.gallery = data.gallery||[]; data.estimates = data.estimates||[]; if(!('estLib' in data)) data.estLib = null;
+      data.staff = data.staff||[]; data.attendance = data.attendance||[]; data.payments = data.payments||[]; data.expenses = data.expenses||[]; data.receipts = data.receipts||[]; data.stockItems = data.stockItems||[]; data.stockMoves = data.stockMoves||[]; data.vendors = data.vendors||[]; data.bills = data.bills||[]; data.vendorPayments = data.vendorPayments||[]; data.gallery = data.gallery||[]; data.estimates = data.estimates||[]; data.leads = data.leads||[]; if(!('estLib' in data)) data.estLib = null;
       data.invoices = data.invoices||[]; data.catalog = data.catalog||defaultCatalog();
       data.settings = Object.assign(defaultSettings(), data.settings||{});
       DB = data;
@@ -4085,6 +4141,7 @@ function renderProjects(){
   }).join('');
   el.innerHTML = `
     ${backupNudgeHTML()}
+    ${leadsNudgeHTML()}
     <div class="card" style="background:var(--navy); color:#fff; border-color:var(--navy);">
       <div class="field-row">
         <div><div style="font-size:11px; color:#B9C6D6;">ACTIVE</div><div class="disp" style="font-size:22px;">${activeN}</div></div>
@@ -4986,7 +5043,7 @@ function saveMove(){
 }
 
 /* ============ INSTALLABLE APP (PWA) ============ */
-const APP_VERSION = '7 (2026-12-17)';   // shown in Settings so you can confirm an update arrived
+const APP_VERSION = '10 (2026-12-23)';   // shown in Settings so you can confirm an update arrived
 let deferredInstall = null;
 function isStandalone(){
   try{ return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || !!navigator.standalone; }catch(e){ return false; }
@@ -6536,19 +6593,19 @@ function estLibReset(){
 }
 
 /* ============ TEAM SYNC: shared data, logins and roles (Firebase), local-first ============ */
-const SYNC_COLS = ['projects','sheets','quotes','invoices','staff','attendance','payments','expenses','receipts','stockItems','stockMoves','vendors','bills','vendorPayments','gallery','estimates'];
+const SYNC_COLS = ['projects','sheets','quotes','invoices','staff','attendance','payments','expenses','receipts','stockItems','stockMoves','vendors','bills','vendorPayments','gallery','estimates','leads'];
 const SYNC_SINGLES = ['settings','catalog','estLib','counters'];
 /* Who can read and write what. The security rules shown to the administrator are generated from this same table. */
 const ROLE_RW = {
   admin:      { r:'*', w:'*' },
-  manager:    { r:['projects','sheets','quotes','staff','attendance','expenses','stockItems','stockMoves','gallery','estimates','settings','catalog','estLib','counters'],
-                w:['projects','sheets','quotes','staff','attendance','expenses','stockItems','stockMoves','gallery','estimates','counters'] },
+  manager:    { r:['projects','sheets','quotes','staff','attendance','expenses','stockItems','stockMoves','gallery','estimates','leads','settings','catalog','estLib','counters'],
+                w:['projects','sheets','quotes','staff','attendance','expenses','stockItems','stockMoves','gallery','estimates','leads','counters'] },
   accountant: { r:['projects','sheets','quotes','invoices','receipts','staff','attendance','payments','expenses','vendors','bills','vendorPayments','stockItems','stockMoves','gallery','estimates','settings','catalog','estLib','counters'],
                 w:['invoices','receipts','payments','expenses','vendors','bills','vendorPayments','counters'] }
 };
 const ROLE_LABEL = { admin:'Administrator', manager:'Manager / supervisor', accountant:'Accountant' };
 const ROLE_TABS = { admin:['projects','sheets','quotes','invoices','staff','stock'], manager:['projects','sheets','quotes','staff','stock'], accountant:['projects','invoices','staff','stock'] };
-const ROLE_MORE = { admin:['estimates','vendors','gallery','team','settings'], manager:['estimates','gallery','account'], accountant:['vendors','gallery','account'] };
+const ROLE_MORE = { admin:['leads','estimates','vendors','reports','measure','gallery','activity','team','settings'], manager:['leads','estimates','measure','gallery','activity','account'], accountant:['vendors','reports','gallery','activity','account'] };
 const SYNC_KEY = 'va_sync_state_v1', SYNC_CFG_KEY = 'va_sync_cfg_v1', FB_VERSION = '10.12.2';
 function roleCan(role, col, mode){
   const m = ROLE_RW[role]; if(!m) return false;
@@ -6556,7 +6613,7 @@ function roleCan(role, col, mode){
 }
 
 const SYNC = { cfg:null, backend:null, user:null, role:'', status:'off', msg:'', unsubs:[], timer:null, busy:false, again:false,
-  state:null, photoCache:new Map(), memo:new Map(), chain:Promise.resolve(), lastError:'' };
+  state:null, photoCache:new Map(), memo:new Map(), chain:Promise.resolve(), lastError:'', newActs:[], meName:'' };
 
 function hash53(str){
   let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
@@ -6634,7 +6691,7 @@ async function syncPush(){
         }
       }
       const u = Date.now();
-      await SYNC.backend.setRecord(op.key.replace('/','__'), { col: op.col, rid: op.rid, json: op.json, u, del: op.del });
+      await SYNC.backend.setRecord(op.key.replace('/','__'), { col: op.col, rid: op.rid, json: op.json, u, del: op.del, by: SYNC.user.uid, byName: SYNC.meName || SYNC.user.email || '' });
       if(op.del) delete SYNC.state.sig[op.key];
       else { SYNC.state.sig[op.key] = op.h; if(!SYNC_SINGLES.includes(op.col)) op.rec._u = u; }
       if(SYNC_SINGLES.includes(op.col)) SYNC.state.singleU[op.col] = u;
@@ -6659,7 +6716,6 @@ function syncSchedule(ms){
 }
 
 /* ----- what arrived from the team ----- */
-function syncFindLocal(col, rid){ return (DB[col]||[]).find(r=>r.id===rid); }
 async function syncApply(d){
   if(!d || !d.col) return;
   const col = d.col, rid = d.rid, key = col+'/'+rid;
@@ -6675,6 +6731,7 @@ async function syncApply(d){
     else { DB.settings.nextNumber = Math.max(DB.settings.nextNumber||1, obj.nextNumber||1); DB.settings.nextInvoiceNumber = Math.max(DB.settings.nextInvoiceNumber||1, obj.nextInvoiceNumber||1); }
     const now = col==='settings' ? settingsForSync() : (col==='catalog' ? DB.catalog : (col==='estLib' ? DB.estLib : { nextNumber: DB.settings.nextNumber, nextInvoiceNumber: DB.settings.nextInvoiceNumber }));
     SYNC.state.sig[key] = hash53(jsonFor(now)); SYNC.state.singleU[col] = d.u;
+    logRemote(d, 'changed', col, null);
     return true;
   }
   if(!SYNC_COLS.includes(col)) return;
@@ -6684,7 +6741,7 @@ async function syncApply(d){
     if(SYNC.state.sig[key] !== hash53(jsonFor(local))) return;         // unsent local edits win and go up next
   }
   if(d.del){
-    if(local) DB[col] = DB[col].filter(r=>r.id!==rid);
+    if(local){ DB[col] = DB[col].filter(r=>r.id!==rid); logRemote(d, 'deleted', col, local); }
     delete SYNC.state.sig[key];
     return true;
   }
@@ -6693,6 +6750,7 @@ async function syncApply(d){
   const i = (DB[col]||[]).findIndex(r=>r.id===rid);
   if(i>=0) DB[col][i] = obj; else DB[col].push(obj);
   SYNC.state.sig[key] = hash53(jsonFor(obj));
+  logRemote(d, local ? 'changed' : 'added', col, obj);
   return true;
 }
 function syncEnqueue(changes){
@@ -6703,9 +6761,12 @@ function syncEnqueue(changes){
       try{ if(await syncApply(c.data)) changed = true; }catch(e){ console.warn('sync apply', e); }
     }
     if(changed){ persistLocal(); syncStateSave(); syncRefreshUI(); }
+    if(SYNC.newActs.length){ const a = SYNC.newActs[0], n = SYNC.newActs.length; SYNC.newActs = []; toast(a.who+' '+a.action+' '+a.text+(n>1?' (+'+(n-1)+' more)':'')); }
+    updateActBadge();
   });
   return SYNC.chain;
 }
+function syncFindLocal(col, rid){ return (DB[col]||[]).find(r=>r.id===rid); }
 function syncRefreshUI(){
   const active = id=>{ const e = document.getElementById(id); return e && e.classList.contains('active'); };
   const map = { 'screen-projects':()=>renderProjects(), 'screen-sheets':()=>renderSheetsList(), 'screen-quotes':()=>renderQuotesList(), 'screen-invoices':()=>renderInvoicesList(),
@@ -6725,6 +6786,7 @@ function syncStartListening(){
 
 /* ----- sign-in state ----- */
 async function syncOnAuth(user){
+  if(SYNC.settingUp) return;
   SYNC.user = user;
   if(!user){
     SYNC.role = ''; SYNC.status = 'signedout';
@@ -6734,13 +6796,17 @@ async function syncOnAuth(user){
   hideLogin();
   if(SYNC.state.uid && SYNC.state.uid!==user.uid){ SYNC.state = { sig:{}, photos:{}, singleU:{}, role:'', uid:user.uid, lastSync:0 }; }
   SYNC.state.uid = user.uid;
+  if(!SYNC.state.actSince) SYNC.state.actSince = Date.now();   // history before this phone connected is not shown as 'new activity'
   let role = '';
   try{
     const adminUid = await SYNC.backend.getAdmin();
+    const p = await SYNC.backend.getUser(user.uid);
+    SYNC.meName = (p && p.name) || user.email || '';
+    SYNC.state.meName = SYNC.meName;
     if(adminUid && adminUid===user.uid) role = 'admin';
-    else { const p = await SYNC.backend.getUser(user.uid); role = (p && ROLE_RW[p.role]) ? p.role : ''; }
+    else role = (p && ROLE_RW[p.role]) ? p.role : '';
     SYNC.state.role = role;
-  }catch(e){ role = SYNC.state.role || ''; SYNC.lastError = (e && e.message) || ''; }
+  }catch(e){ role = SYNC.state.role || ''; SYNC.meName = SYNC.state.meName || user.email || ''; SYNC.lastError = (e && e.message) || ''; }
   SYNC.role = role;
   if(!role){ SYNC.status = 'noaccess'; syncStateSave(); applyRoleUI(); showLogin('This account has no access yet. Ask the administrator to add you as a team member.'); updateSyncDot(); return; }
   SYNC.status = 'online'; syncStateSave();
@@ -6779,7 +6845,7 @@ function guardTab(tab){
   if(!SYNC.cfg) return tab;
   const r = syncRoleNow();
   if(!ROLE_TABS[r]) return tab==='more' ? 'more' : 'more';
-  const moreMap = { estimates:'estimates', estlib:'estimates', vendors:'vendors', gallery:'gallery', settings:'settings', team:'team' };
+  const moreMap = { estimates:'estimates', estlib:'estimates', vendors:'vendors', gallery:'gallery', settings:'settings', team:'team', leads:'leads', reports:'reports', activity:'activity' };
   if(ROLE_TABS[r].includes(tab)) return tab;
   if(tab==='more') return tab;
   if(moreMap[tab]) return ROLE_MORE[r].includes(moreMap[tab]) ? tab : ROLE_TABS[r][0];
@@ -6793,18 +6859,8 @@ function applyRoleUI(){
   });
 }
 function moreAllowed(item){ return !SYNC.cfg || (ROLE_MORE[syncRoleNow()]||[]).includes(item); }
-function renderMore(){
-  const ps = payablesSummary();
-  const tile = (item, onclick, title, meta)=> moreAllowed(item) ? `<div class="card tap" onclick="${onclick}"><div class="row"><div><div class="title">${title}</div><div class="meta">${meta}</div></div><div class="chev">&rsaquo;</div></div></div>` : '';
-  document.getElementById('moreList').innerHTML =
-    tile('estimates', "goTab('estimates')", 'Estimator', `${DB.estimates.length} estimate${DB.estimates.length===1?'':'s'} &middot; materials, coverage, labour, tools and consumables &rarr; cost and price`) +
-    tile('vendors', "goTab('vendors')", 'Vendors &amp; payables', `${DB.vendors.length} vendor${DB.vendors.length===1?'':'s'} &middot; to pay <b>${money(ps.toPay)}</b>${ps.overdue>0.005?' &middot; <span style="color:var(--red);">overdue '+money(ps.overdue)+'</span>':''}`) +
-    tile('gallery', "galleryProject='all'; galleryType='all'; goTab('gallery')", 'Gallery', `${galleryItems().length} photos from surveys, quotes, attendance, bills and payments &middot; add site photos`) +
-    tile('team', "goTab('team')", 'Team &amp; access', SYNC.cfg ? 'Add team members, set what each person can see' : 'Share data with your team — set up in Settings') +
-    tile('account', "openAccount()", 'My account', SYNC.user ? esc(SYNC.user.email||'')+' &middot; '+esc(ROLE_LABEL[syncRoleNow()]||'') : 'Sign in') +
-    tile('settings', "goTab('settings')", 'Settings', 'Company details, bank details, numbering, product catalog, backup, team sync, install');
-}
 function updateSyncDot(){
+  if(typeof updateActBadge==='function') updateActBadge();
   const el = document.getElementById('syncDot'); if(!el) return;
   if(!SYNC.cfg){ el.style.display = 'none'; return; }
   const pend = SYNC.role ? syncPendingCount() : 0;
@@ -6877,15 +6933,26 @@ async function syncDoSetupAdmin(){
   const name = loginVal('lg-name'), email = loginVal('lg-email'), pass = loginVal('lg-pass');
   if(!email || pass.length<6){ loginErr('Enter your email and a password of at least 6 characters.'); return; }
   loginErr('Creating account…');
+  SYNC.settingUp = true;
   try{
+    let cred;
+    try{ cred = await SYNC.backend.createUser(email, pass); }
+    catch(e){
+      /* an earlier attempt may have created the login but not the administrator record — carry on with the same account */
+      if(e && e.code==='auth/email-already-in-use'){ const c = await SYNC.backend.signIn(email, pass); cred = { uid: c && c.user ? c.user.uid : '' }; if(!cred.uid) throw e; }
+      else throw e;
+    }
     const existing = await SYNC.backend.getAdmin();
-    if(existing){ loginErr('An administrator already exists. Use Sign in (or ask the administrator to add you).'); return; }
-    const cred = await SYNC.backend.createUser(email, pass);
-    await SYNC.backend.setAdmin(cred.uid);
+    if(existing && existing!==cred.uid){
+      await SYNC.backend.signOut(); SYNC.settingUp = false;
+      loginErr('An administrator already exists. Use Sign in (or ask the administrator to add you).'); return;
+    }
+    if(!existing) await SYNC.backend.setAdmin(cred.uid);
     await SYNC.backend.setUser(cred.uid, { email, name: name||email, role:'admin', createdAt: Date.now() });
-    await syncOnAuth({ uid: cred.uid, email });     // the sign-in event fired before the admin record existed, so check the role again
+    SYNC.settingUp = false;
+    await syncOnAuth({ uid: cred.uid, email });
     toast('Administrator account created');
-  }catch(e){ loginErr(friendlyAuthError(e)); }
+  }catch(e){ SYNC.settingUp = false; loginErr(friendlyAuthError(e)); }
 }
 function syncSignOut(){
   if(!confirm('Sign out? Data stays on this phone but stops syncing until you sign in again.')) return;
@@ -6947,7 +7014,7 @@ service cloud.firestore {
     function canWrite(col) { return isAdmin() || (hasProfile() && (${writeExpr})); }
 
     match /config/admin {
-      allow read: if signedIn();
+      allow read: if true;
       allow create: if signedIn() && !exists(adminDoc()) && request.resource.data.uid == request.auth.uid;
     }
     match /users/{uid} {
@@ -7100,6 +7167,691 @@ function firebaseBackend(){
     setPhoto:(id,data)=>db.collection('photos').doc(id).set({ data })
   };
 }
+
+/* ============ TEAM ACTIVITY: what colleagues changed ============ */
+const ACT_KEY = 'va_activity_v1', ACT_SEEN_KEY = 'va_activity_seen_v1';
+function actLoad(){ try{ return JSON.parse(localStorage.getItem(ACT_KEY)||'[]'); }catch(e){ return []; } }
+function actSave(list){ try{ localStorage.setItem(ACT_KEY, JSON.stringify(list.slice(0,300))); }catch(e){} }
+function actSeen(){ return Number(localStorage.getItem(ACT_SEEN_KEY))||0; }
+function actUnread(){ const s = actSeen(); return actLoad().filter(a=>a.at>s).length; }
+function activityTitle(col, o){
+  o = o || {};
+  const staffName = id => { const s = DB.staff.find(x=>x.id===id); return s ? s.name : 'staff'; };
+  switch(col){
+    case 'projects': return 'project "'+(o.name||'')+'"';
+    case 'sheets': return 'survey sheet "'+(o.title||'')+'"';
+    case 'quotes': return 'quotation '+(o.number||'');
+    case 'invoices': return 'invoice '+(o.number||'');
+    case 'staff': return 'staff member '+(o.name||'');
+    case 'attendance': return 'attendance for '+staffName(o.staffId)+' ('+fmtShort(o.date)+', '+(o.status||'')+')';
+    case 'payments': return 'staff '+(o.kind==='advance'?'advance':'payment')+' '+money(num(o.amount))+' to '+staffName(o.staffId);
+    case 'expenses': return 'expense '+money(num(o.amount))+' ('+(o.category||'')+')';
+    case 'receipts': return 'payment received '+money(num(o.amount));
+    case 'stockItems': return 'stock item '+(o.name||'');
+    case 'stockMoves': { const it = DB.stockItems.find(x=>x.id===o.itemId); return 'stock '+({in:'purchase',out:'issue',return:'return',adjust:'count fix'}[o.type]||'entry')+' of '+fmtQty(num(o.qty))+' '+(it?it.name:''); }
+    case 'vendors': return 'vendor '+(o.name||'');
+    case 'bills': return 'vendor bill '+money(num(o.amount));
+    case 'vendorPayments': return 'vendor payment '+money(num(o.amount));
+    case 'gallery': return 'a site photo';
+    case 'estimates': return 'estimate "'+(o.name||'')+'"';
+    case 'leads': return 'enquiry '+(o.name||'');
+    case 'settings': return 'the company settings';
+    case 'catalog': return 'the product catalog';
+    case 'estLib': return 'the estimator rates';
+    default: return col;
+  }
+}
+function logRemote(d, action, col, rec){
+  if(!d.by || !SYNC.user || d.by===SYNC.user.uid || col==='counters') return;
+  if(!(d.u > (SYNC.state.actSince||0))) return;
+  const entry = { id: uid(), at: d.u, who: d.byName || 'A team member', action, col, text: activityTitle(col, rec) };
+  const list = actLoad(); list.unshift(entry); actSave(list);
+  SYNC.newActs.push(entry);
+}
+function updateActBadge(){
+  const el = document.getElementById('actBadge'); if(!el) return;
+  const n = SYNC.cfg ? actUnread() : 0;
+  el.style.display = n>0 ? 'inline-block' : 'none';
+  el.textContent = n>99 ? '99+' : String(n);
+}
+function renderActivity(){
+  const el = document.getElementById('activityList');
+  const list = actLoad(), seen = actSeen();
+  if(!SYNC.cfg){ el.innerHTML = `<div class="empty"><b>Team sync is off</b>When your team shares data, you will see here what they add and change.</div>`; return; }
+  if(!list.length){ el.innerHTML = `<div class="empty"><b>Nothing yet</b>Changes made by your team members appear here, newest first. Your own changes are not listed.</div>`; }
+  else {
+    const days = {};
+    list.forEach(a=>{ const d = localDateStr(new Date(a.at)); (days[d] = days[d] || []).push(a); });
+    el.innerHTML = Object.keys(days).sort().reverse().map(d=>`<div class="section-title"><h2>${fmtDay(d)}</h2></div>` + days[d].map(a=>`<div class="card" style="padding:10px 12px;">
+      <div class="meta" style="margin:0; ${a.at>seen?'font-weight:700; color:var(--ink);':''}">${a.at>seen?'<span style="color:var(--red);">&#9679;</span> ':''}<b>${esc(a.who)}</b> ${esc(a.action)} ${esc(a.text)}</div>
+      <div class="meta" style="margin:2px 0 0;">${new Date(a.at).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'})}</div></div>`).join('')).join('');
+  }
+  try{ localStorage.setItem(ACT_SEEN_KEY, String(Date.now())); }catch(e){}
+  updateActBadge();
+}
+function clearActivity(){ if(!confirm('Clear this list?')) return; actSave([]); renderActivity(); }
+
+/* ============ ENQUIRIES & FOLLOW-UPS ============ */
+const LEAD_STATUS = [ {v:'new',label:'New'}, {v:'contacted',label:'Contacted'}, {v:'visit',label:'Site visit'}, {v:'quoted',label:'Quoted'}, {v:'won',label:'Won'}, {v:'lost',label:'Lost'} ];
+const LEAD_SOURCES = ['Phone call','Walk-in','Referral','Website / social','Existing client','Other'];
+let leadFilter = 'open', leadSearch = '';
+function leadOpen(l){ return l.status!=='won' && l.status!=='lost'; }
+function leadDue(l){ return leadOpen(l) && l.nextDate && l.nextDate <= localDateStr(); }
+function leadOverdue(l){ return leadOpen(l) && l.nextDate && l.nextDate < localDateStr(); }
+function leadsDueCount(){ return (DB.leads||[]).filter(leadDue).length; }
+function leadStatusTag(v){
+  const col = { new:['#EEF2F6','#1F3A5F'], contacted:['#E6EEF7','#1F3A5F'], visit:['#FBF3DC','#A87A0C'], quoted:['#FFE9C7','#B45F06'], won:['#D9EFE2','#1F6B45'], lost:['#E8E8E8','#555555'] }[v] || ['#EEE','#333'];
+  return `<span class="tag" style="background:${col[0]}; color:${col[1]}; border-color:${col[0]};">${(LEAD_STATUS.find(s=>s.v===v)||{label:v}).label}</span>`;
+}
+function leadsNudgeHTML(){
+  const n = leadsDueCount();
+  if(!n || (typeof moreAllowed==='function' && !moreAllowed('leads'))) return '';
+  return `<div class="card tap" style="border-color:#F0D9A0; background:#FFF8E5;" onclick="leadFilter='due'; goTab('leads')"><div class="meta" style="margin:0; color:#8A5A00; font-weight:700;">&#128222; ${n} enquir${n===1?'y':'ies'} to follow up today or overdue</div><div class="meta">Tap to see them.</div></div>`;
+}
+function setLeadFilter(v){ leadFilter = v; renderLeads(); }
+function leadCardsHTML(){
+  const q = (leadSearch||'').trim().toLowerCase();
+  let list = [...(DB.leads||[])];
+  if(leadFilter==='due') list = list.filter(leadDue);
+  else if(leadFilter==='open') list = list.filter(leadOpen);
+  else if(leadFilter==='won' || leadFilter==='lost') list = list.filter(l=>l.status===leadFilter);
+  if(q) list = list.filter(l=>[l.name,l.phone,l.requirement,l.location].join(' ').toLowerCase().includes(q));
+  list.sort((a,b)=> leadOpen(b)-leadOpen(a) || (a.nextDate||'9999').localeCompare(b.nextDate||'9999') || (b.createdAt||0)-(a.createdAt||0));
+  if(!list.length) return `<div class="empty">${(DB.leads||[]).length?'Nothing in this view.':'<b>No enquiries yet</b>Tap + to note down every enquiry, then log follow-ups so none is forgotten.'}</div>`;
+  return list.map(l=>{
+    const od = leadOverdue(l), due = leadDue(l);
+    return `<div class="card tap" onclick="openLead('${l.id}')">
+      <div class="row"><div style="min-width:0;"><div class="title">${esc(l.name)}</div><div class="meta">${esc(l.requirement||'No details')}${l.location?' &middot; '+esc(l.location):''}</div></div>
+        <div style="text-align:right; flex:0 0 auto;">${leadStatusTag(l.status)}</div></div>
+      ${leadOpen(l) ? `<div class="meta" style="${od?'color:var(--red); font-weight:700;':(due?'color:#8A5A00; font-weight:700;':'')}">${l.nextDate?(od?'Follow-up overdue: ':(due?'Follow up today: ':'Next follow-up: '))+fmtDay(l.nextDate):'No follow-up date set'}</div>` : ''}
+      ${num(l.expected)>0?`<div class="meta">Expected ${money(num(l.expected))}</div>`:''}
+      ${leadOpen(l)?`<div class="field-row" style="margin-top:8px;">
+        ${l.phone?`<a class="btn sm ghost" style="flex:1; text-decoration:none; text-align:center;" href="tel:${esc(l.phone)}" onclick="event.stopPropagation()">Call</a>`:''}
+        <button class="btn sm yellow" style="flex:1.4;" onclick="event.stopPropagation(); openFollowUp('${l.id}')">Log follow-up</button></div>`:''}
+    </div>`;
+  }).join('');
+}
+function renderLeadCards(){ document.getElementById('leadCards').innerHTML = leadCardsHTML(); }
+function renderLeads(){
+  const all = DB.leads||[], open = all.filter(leadOpen), due = all.filter(leadDue);
+  document.getElementById('leadSummary').innerHTML = all.length ? `<div class="card" style="background:var(--navy); color:#fff; border-color:var(--navy);"><div class="field-row">
+      <div><div style="font-size:11px; color:#B9C6D6;">OPEN</div><div class="disp" style="font-size:22px;">${open.length}</div></div>
+      <div><div style="font-size:11px; color:#B9C6D6;">DUE</div><div class="disp" style="font-size:22px; ${due.length?'color:#FFD27A;':''}">${due.length}</div></div>
+      <div><div style="font-size:11px; color:#B9C6D6;">WON</div><div class="disp" style="font-size:22px;">${all.filter(l=>l.status==='won').length}</div></div>
+      <div style="flex:1.4;"><div style="font-size:11px; color:#B9C6D6;">EXPECTED</div><div class="disp" style="font-size:20px;">${money(sumBy(open, l=>num(l.expected)))}</div></div></div></div>` : '';
+  const chip = (v,l,n)=>`<button class="chip ${leadFilter===v?'on':''}" onclick="setLeadFilter('${v}')">${l} ${n}</button>`;
+  document.getElementById('leadChips').innerHTML = chip('open','Open',open.length) + chip('due','Due',due.length) + chip('won','Won',all.filter(l=>l.status==='won').length) + chip('lost','Lost',all.filter(l=>l.status==='lost').length) + chip('all','All',all.length);
+  renderLeadCards();
+}
+function openLeadForm(id){
+  const l = id ? DB.leads.find(x=>x.id===id) : { status:'new', source:'Phone call', nextDate: localDateStr() };
+  openGeneric(`
+    <div class="modal-head"><h3>${id?'Edit enquiry':'New enquiry'}</h3><button class="close-x" onclick="closeModal('modal-generic')">&times;</button></div>
+    <label>Name</label><input type="text" id="ld-name" value="${esc(l.name)}" placeholder="Client / company">
+    <div class="field-row"><div><label>Phone</label><input type="tel" id="ld-phone" value="${esc(l.phone)}"></div>
+      <div><label>Source</label><select id="ld-source">${LEAD_SOURCES.map(s=>`<option ${l.source===s?'selected':''}>${s}</option>`).join('')}</select></div></div>
+    <label>What do they need?</label><textarea id="ld-req" placeholder="e.g. Shop signboard, interior painting for 3BHK">${esc(l.requirement)}</textarea>
+    <div class="field-row"><div><label>Location</label><input type="text" id="ld-loc" value="${esc(l.location)}"></div>
+      <div><label>Expected value (\u20B9)</label><input type="number" step="0.01" inputmode="decimal" id="ld-exp" value="${l.expected||''}"></div></div>
+    <div class="field-row"><div><label>Status</label><select id="ld-status">${LEAD_STATUS.map(s=>`<option value="${s.v}" ${l.status===s.v?'selected':''}>${s.label}</option>`).join('')}</select></div>
+      <div><label>Next follow-up</label><input type="date" id="ld-next" value="${l.nextDate||''}"></div></div>
+    <label>Notes</label><textarea id="ld-notes">${esc(l.notes)}</textarea>
+    <div class="actionbar"><button class="btn block" onclick="saveLead('${id||''}')">Save</button></div>`);
+}
+function saveLead(id){
+  const name = document.getElementById('ld-name').value.trim();
+  if(!name){ toast('Enter the name'); return; }
+  const data = { name, phone: document.getElementById('ld-phone').value.trim(), source: document.getElementById('ld-source').value,
+    requirement: document.getElementById('ld-req').value.trim(), location: document.getElementById('ld-loc').value.trim(),
+    expected: document.getElementById('ld-exp').value, status: document.getElementById('ld-status').value,
+    nextDate: document.getElementById('ld-next').value, notes: document.getElementById('ld-notes').value.trim() };
+  if(id) Object.assign(DB.leads.find(x=>x.id===id), data);
+  else DB.leads.push(Object.assign({ id: uid(), createdAt: Date.now(), history:[], projectId:'' }, data));
+  saveDB(); closeModal('modal-generic'); toast('Saved'); refreshLeadViews();
+}
+function refreshLeadViews(){
+  const e = document.getElementById('screen-leads');
+  if(e && e.classList.contains('active')) renderLeads();
+  else if(document.getElementById('screen-projects') && document.getElementById('screen-projects').classList.contains('active')) renderProjects();
+}
+function openLead(id){
+  const l = DB.leads.find(x=>x.id===id); if(!l) return;
+  openGeneric(`
+    <div class="modal-head"><h3>${esc(l.name)}</h3><button class="close-x" onclick="closeModal('modal-generic')">&times;</button></div>
+    <div>${leadStatusTag(l.status)} <span class="meta">${esc(l.source||'')}</span></div>
+    ${l.phone?`<div class="meta">${esc(l.phone)}</div>`:''}
+    ${l.requirement?`<div style="margin:6px 0;">${esc(l.requirement)}</div>`:''}
+    ${l.location?`<div class="meta">${esc(l.location)}</div>`:''}
+    ${num(l.expected)>0?`<div class="meta">Expected value ${money(num(l.expected))}</div>`:''}
+    ${leadOpen(l)?`<div class="meta" style="${leadOverdue(l)?'color:var(--red); font-weight:700;':''}">Next follow-up: ${l.nextDate?fmtDay(l.nextDate):'not set'}</div>`:''}
+    ${l.notes?`<div class="meta" style="margin-top:6px;">${esc(l.notes)}</div>`:''}
+    ${l.projectId&&DB.projects.find(p=>p.id===l.projectId)?`<div class="meta">Project: ${esc(projectName(l.projectId))}</div>`:''}
+    <div class="section-title" style="margin:12px 0 4px;"><h2>History</h2></div>
+    ${(l.history&&l.history.length)?[...l.history].reverse().map(h=>`<div class="meta" style="margin:0 0 6px;"><b>${fmtDay(h.date)}</b>${h.status?' &middot; '+(LEAD_STATUS.find(s=>s.v===h.status)||{label:h.status}).label:''}<br>${esc(h.text||'')}</div>`).join(''):`<div class="meta">No follow-ups logged yet.</div>`}
+    <div class="actionbar" style="flex-wrap:wrap;">
+      ${leadOpen(l)?`<button class="btn yellow" onclick="closeModal('modal-generic'); openFollowUp('${l.id}')">Log follow-up</button>`:''}
+      ${l.phone?`<button class="btn" onclick="leadWhatsApp('${l.id}')">WhatsApp</button>`:''}
+    </div>
+    <div class="actionbar">
+      ${l.status!=='won'?`<button class="btn ghost" onclick="leadToProject('${l.id}')">Won &rarr; create project</button>`:(l.projectId?`<button class="btn ghost" onclick="closeModal('modal-generic'); openProject('${l.projectId}')">Open project</button>`:'')}
+      <button class="btn ghost" onclick="closeModal('modal-generic'); openLeadForm('${l.id}')">Edit</button>
+      <button class="btn danger" onclick="deleteLead('${l.id}')">Delete</button>
+    </div>`);
+}
+function openFollowUp(id){
+  const l = DB.leads.find(x=>x.id===id); if(!l) return;
+  const nextDefault = new Date(); nextDefault.setDate(nextDefault.getDate()+3);
+  openGeneric(`
+    <div class="modal-head"><h3>Follow-up — ${esc(l.name)}</h3><button class="close-x" onclick="closeModal('modal-generic')">&times;</button></div>
+    <label>What happened?</label><textarea id="fu-note" placeholder="e.g. Called, wants a revised price; site visit on Saturday"></textarea>
+    <div class="field-row"><div><label>Status now</label><select id="fu-status">${LEAD_STATUS.map(s=>`<option value="${s.v}" ${l.status===s.v?'selected':''}>${s.label}</option>`).join('')}</select></div>
+      <div><label>Next follow-up</label><input type="date" id="fu-next" value="${localDateStr(nextDefault)}"></div></div>
+    <div class="hint">Choosing Won or Lost closes the enquiry (no more reminders).</div>
+    <div class="actionbar"><button class="btn block" onclick="saveFollowUp('${id}')">Save</button></div>`);
+}
+function saveFollowUp(id){
+  const l = DB.leads.find(x=>x.id===id); if(!l) return;
+  const text = document.getElementById('fu-note').value.trim();
+  const status = document.getElementById('fu-status').value;
+  if(!text && status===l.status){ toast('Write what happened, or change the status'); return; }
+  if(!Array.isArray(l.history)) l.history = [];
+  l.history.push({ date: localDateStr(), text, status });
+  l.status = status;
+  l.nextDate = (status==='won' || status==='lost') ? '' : document.getElementById('fu-next').value;
+  saveDB(); closeModal('modal-generic'); toast('Follow-up saved'); refreshLeadViews();
+}
+function leadWhatsApp(id){
+  const l = DB.leads.find(x=>x.id===id); if(!l) return;
+  const msg = `Hello ${l.name}, this is ${DB.settings.companyName||'our team'}. Following up on your enquiry${l.requirement?' about '+l.requirement:''}. Please let us know a convenient time to discuss. Thank you.`;
+  window.open('https://wa.me/'+waNumber(l.phone)+'?text='+encodeURIComponent(msg), '_blank');
+}
+function leadToProject(id){
+  const l = DB.leads.find(x=>x.id===id); if(!l) return;
+  const p = { id: uid(), name: (l.requirement||l.name).slice(0,60), client: l.name, phone: l.phone||'', address: l.location||'', notes: l.notes||'', createdAt: Date.now(), status:'approved' };
+  if(num(l.expected)>0) p.contractValue = String(num(l.expected));
+  DB.projects.unshift(p);
+  l.projectId = p.id; l.status = 'won'; l.nextDate = '';
+  if(!Array.isArray(l.history)) l.history = [];
+  l.history.push({ date: localDateStr(), text:'Converted to a project', status:'won' });
+  saveDB(); closeModal('modal-generic'); toast('Project created from the enquiry');
+  openProject(p.id);
+}
+function deleteLead(id){
+  if(!confirm('Delete this enquiry?')) return;
+  DB.leads = DB.leads.filter(x=>x.id!==id);
+  saveDB(); closeModal('modal-generic'); refreshLeadViews();
+}
+
+/* ============ REPORTS ============ */
+const REP_TABS = [['summary','Summary'],['projects','Projects'],['receivables','Receivables'],['payables','Payables'],['gst','GST'],['payroll','Payroll']];
+const REP_PERIODS = [['month','This month'],['lastmonth','Last month'],['quarter','This quarter'],['fy','This year (Apr–Mar)'],['all','All time']];
+let repPeriod = 'month', repTab = 'summary';
+function repRange(key, now){
+  now = now || new Date();
+  const y = now.getFullYear(), m = now.getMonth();
+  const iso = d => localDateStr(d);
+  if(key==='lastmonth') return { from: iso(new Date(y,m-1,1)), to: iso(new Date(y,m,0)), label:'Last month' };
+  if(key==='quarter'){ const since = (m-3+12)%12; const start = new Date(y, m - (since%3), 1); return { from: iso(start), to: iso(new Date(start.getFullYear(), start.getMonth()+3, 0)), label:'This quarter' }; }
+  if(key==='fy'){ const sy = m>=3 ? y : y-1; return { from: sy+'-04-01', to: (sy+1)+'-03-31', label:'Financial year '+sy+'-'+String(sy+1).slice(2) }; }
+  if(key==='all') return { from:'0000-01-01', to:'9999-12-31', label:'All time' };
+  return { from: iso(new Date(y,m,1)), to: iso(new Date(y,m+1,0)), label:'This month' };
+}
+const inRange = (d, r)=> d && d>=r.from && d<=r.to;
+function repData(tab, r){
+  const today = localDateStr();
+  if(tab==='summary'){
+    const moneyIn = sumBy(DB.receipts.filter(x=>inRange(x.date,r)), x=>num(x.amount));
+    const exps = DB.expenses.filter(x=>inRange(x.date,r));
+    const vend = sumBy(DB.vendorPayments.filter(x=>inRange(x.date,r)), x=>num(x.amount));
+    const staff = sumBy(DB.payments.filter(x=>inRange(x.date,r)), x=>num(x.amount));
+    const expTotal = sumBy(exps, x=>num(x.amount));
+    const out = expTotal + vend + staff;
+    const byCat = {}; exps.forEach(x=>{ byCat[x.category] = (byCat[x.category]||0) + num(x.amount); });
+    const recv = sumBy(DB.invoices, v=>invoiceOutstanding(v));
+    const pay = sumBy(DB.vendors, v=>Math.max(0, vendorLedger(v.id).balance));
+    const invoiced = sumBy(DB.invoices.filter(v=>inRange(v.date,r)), v=>invoiceTotals(v).grand);
+    const rows = [ ['Invoiced in the period (incl. GST)', invoiced], ['Money received', moneyIn], ['Spending (project & general expenses)', expTotal], ['Paid to vendors', vend], ['Paid to staff (advances & salary)', staff], ['Total money out', out], ['Net cash for the period', moneyIn-out], ['Still to collect from clients (all invoices)', recv], ['Still to pay to vendors (all bills)', pay] ];
+    Object.keys(byCat).sort((a,b)=>byCat[b]-byCat[a]).forEach(c=>rows.push(['   Spending: '+c, byCat[c]]));
+    return { head:['Item','Amount'], types:['text','money'], rows, foot:null };
+  }
+  if(tab==='projects'){
+    const rows = DB.projects.map(p=>{ const f = projectFinance(p); return [p.name, (stageMeta(p.status||'enquiry')).label, f.contract, f.invoiced, f.received, f.pending, f.cost, f.contract>0?f.profit:0, f.margin==null?'':Math.round(f.margin)]; });
+    const col = i => sumBy(rows, x=>num(x[i]));
+    return { head:['Project','Stage','Contract','Invoiced','Received','To collect','Cost','Profit','Margin %'], types:['text','text','money','money','money','money','money','money','num'], rows, foot:['Total','',col(2),col(3),col(4),col(5),col(6),col(7),''] };
+  }
+  if(tab==='receivables'){
+    const rows = DB.invoices.filter(v=>invoiceOutstanding(v)>0.005).map(v=>{ const age = invoiceAge(v); return [v.number, projectName(v.projectId), v.date, v.dueDate||'', invoiceTotals(v).grand, invoiceOutstanding(v), age, age<=30?'0-30':(age<=60?'31-60':'60+')]; })
+      .sort((a,b)=>b[6]-a[6]);
+    return { head:['Invoice','Project','Date','Due','Amount','Balance','Days old','Age'], types:['text','text','date','date','money','money','num','text'], rows, foot:['Total','','','',sumBy(rows,x=>x[4]),sumBy(rows,x=>x[5]),'',''] };
+  }
+  if(tab==='payables'){
+    const rows = DB.vendors.map(v=>{ const L = vendorLedger(v.id); return [v.name, L.billed, L.paid, L.balance, sumBy(L.rows.filter(billOverdue), x=>x.out)]; }).filter(x=>Math.abs(x[3])>0.005 || x[1]>0).sort((a,b)=>b[3]-a[3]);
+    return { head:['Vendor','Billed','Paid','Balance','Overdue'], types:['text','money','money','money','money'], rows, foot:['Total',sumBy(rows,x=>x[1]),sumBy(rows,x=>x[2]),sumBy(rows,x=>x[3]),sumBy(rows,x=>x[4])] };
+  }
+  if(tab==='gst'){
+    const rows = DB.invoices.filter(v=>inRange(v.date,r)).sort((a,b)=>a.date.localeCompare(b.date)).map(v=>{ const t = invoiceTotals(v); return [v.date, v.number, projectName(v.projectId), t.taxable, t.tax, t.grand]; });
+    return { head:['Date','Invoice','Project','Taxable value','GST','Total'], types:['date','text','text','money','money','money'], rows, foot:['Total','','',sumBy(rows,x=>x[3]),sumBy(rows,x=>x[4]),sumBy(rows,x=>x[5])] };
+  }
+  if(tab==='payroll'){
+    const ym = (r.to>'9000' ? today : r.to).slice(0,7);
+    const rows = DB.staff.map(st=>{ const sm = staffSummary(st, ym); return sm.type==='contract' ? [st.name, 'Contract', 0, sm.contract, sm.totalPaid, sm.closing] : [st.name, payTypeLabel(st.payType), sm.days, sm.earned, sm.paid, sm.closing]; });
+    return { head:['Staff ('+monthLabel(ym)+')','Pay type','Days','Earned / contract','Paid','Balance'], types:['text','text','num','money','money','money'], rows, foot:['Total','','',sumBy(rows,x=>x[3]),sumBy(rows,x=>x[4]),sumBy(rows,x=>x[5])] };
+  }
+  return { head:[], types:[], rows:[], foot:null };
+}
+const csvCell = v => { const s = String(v==null?'':v); return /[",\n]/.test(s) ? '"'+s.replace(/"/g,'""')+'"' : s; };
+function repCSV(tab, r){
+  const d = repData(tab, r);
+  const lines = [d.head].concat(d.rows).concat(d.foot?[d.foot]:[]);
+  return lines.map(row=>row.map(csvCell).join(',')).join('\r\n');
+}
+function repFmt(v, type){
+  if(v===''||v==null) return '';
+  if(type==='money') return money(num(v));
+  if(type==='date') return fmtShort(v);
+  return esc(String(v));
+}
+function setRepPeriod(k){ repPeriod = k; renderReports(); }
+function setRepTab(t){ repTab = t; renderReports(); }
+function renderReports(){
+  const r = repRange(repPeriod), d = repData(repTab, r);
+  const needsPeriod = ['summary','gst','payroll'].includes(repTab);
+  document.getElementById('repControls').innerHTML = `
+    <div class="chips">${REP_TABS.map(t=>`<button class="chip ${repTab===t[0]?'on':''}" onclick="setRepTab('${t[0]}')">${t[1]}</button>`).join('')}</div>
+    ${needsPeriod?`<select onchange="setRepPeriod(this.value)" style="margin-bottom:8px;">${REP_PERIODS.map(p=>`<option value="${p[0]}" ${repPeriod===p[0]?'selected':''}>${p[1]}</option>`).join('')}</select>`:''}
+    <div class="hint" style="margin:0 0 6px;">${needsPeriod?esc(r.label)+(r.from>'1'?' &middot; '+fmtShort(r.from)+' to '+fmtShort(r.to):''):'As of today'}</div>`;
+  const body = d.rows.length ? `<div style="overflow-x:auto;"><table class="reptable"><thead><tr>${d.head.map((h,i)=>`<th class="${d.types[i]==='text'?'':'r'}">${esc(h)}</th>`).join('')}</tr></thead><tbody>
+    ${d.rows.map(row=>`<tr>${row.map((c,i)=>`<td class="${d.types[i]==='text'?'':'r'}">${repFmt(c,d.types[i])}</td>`).join('')}</tr>`).join('')}
+    ${d.foot?`<tr class="tot">${d.foot.map((c,i)=>`<td class="${d.types[i]==='text'?'':'r'}">${repFmt(c,d.types[i])}</td>`).join('')}</tr>`:''}</tbody></table></div>` : `<div class="empty">Nothing to show for this period.</div>`;
+  document.getElementById('repBody').innerHTML = body;
+}
+function downloadText(name, text, mime){
+  const blob = new Blob(['\ufeff'+text], { type: mime||'text/csv;charset=utf-8' });
+  downloadBlob(blob, name);
+}
+function repExportCSV(){ downloadText('report_'+repTab+'_'+localDateStr()+'.csv', repCSV(repTab, repRange(repPeriod))); toast('CSV downloaded — opens in Excel'); }
+async function repExportExcel(){
+  const r = repRange(repPeriod);
+  try{
+    if(!window.XLSX) await loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
+    const wb = XLSX.utils.book_new();
+    REP_TABS.forEach(t=>{ const d = repData(t[0], r); const aoa = [d.head].concat(d.rows).concat(d.foot?[d.foot]:[]); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), t[1].slice(0,30)); });
+    XLSX.writeFile(wb, 'Vamshi_Arts_report_'+localDateStr()+'.xlsx');
+    toast('Excel file downloaded');
+  }catch(e){ console.warn(e); toast('Excel library could not load — downloading this table as CSV instead'); repExportCSV(); }
+}
+function buildReportPDF(r){
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({unit:'pt', format:'a4'});
+  const pageW = doc.internal.pageSize.getWidth(), pageH = doc.internal.pageSize.getHeight(), margin = 40;
+  const set = DB.settings;
+  let y = margin;
+  if(set.logo){ try{ doc.addImage(set.logo, 'JPEG', margin, y, 40, 40); }catch(e){} }
+  doc.setFont('helvetica','bold'); doc.setFontSize(15); doc.text(set.companyName||'Company', set.logo?margin+50:margin, y+16);
+  doc.setFont('helvetica','normal'); doc.setFontSize(9); doc.setTextColor(80);
+  doc.text('Business report - '+r.label, pageW-margin, y+16, {align:'right'}); doc.text('Printed '+fmtDate(localDateStr()), pageW-margin, y+30, {align:'right'});
+  doc.setTextColor(0); y += 58;
+  REP_TABS.forEach(t=>{
+    const d = repData(t[0], r); if(!d.rows.length) return;
+    if(y > pageH-160){ doc.addPage(); y = margin; }
+    doc.setFont('helvetica','bold'); doc.setFontSize(11); doc.text(t[1], margin, y); y += 6;
+    const fmt = (row)=>row.map((c,i)=> d.types[i]==='money' ? moneyPDF(num(c)) : (d.types[i]==='date' ? fmtShort(c) : String(c==null?'':c)));
+    doc.autoTable({ startY:y, margin:{left:margin,right:margin}, theme:'grid', head:[d.head], body:d.rows.map(fmt).concat(d.foot?[fmt(d.foot)]:[]),
+      headStyles:{fillColor:[31,58,95], textColor:255, fontSize:8}, styles:{fontSize:8, cellPadding:3}, columnStyles: d.types.reduce((o,ty,i)=>{ if(ty!=='text') o[i]={halign:'right'}; return o; }, {}) });
+    y = doc.lastAutoTable.finalY + 18;
+  });
+  return doc;
+}
+function repOpenPDF(){
+  const r = repRange(repPeriod);
+  openPDFViewer(buildReportPDF(r), 'Business_report_'+localDateStr()+'.pdf', 'Business report');
+}
+
+/* ----- More menu (role aware) ----- */
+function renderMore(){
+  const ps = payablesSummary();
+  const due = leadsDueCount();
+  const tile = (item, onclick, title, meta)=> moreAllowed(item) ? `<div class="card tap" onclick="${onclick}"><div class="row"><div><div class="title">${title}</div><div class="meta">${meta}</div></div><div class="chev">&rsaquo;</div></div></div>` : '';
+  document.getElementById('moreList').innerHTML =
+    tile('leads', "goTab('leads')", 'Enquiries &amp; follow-ups', `${(DB.leads||[]).filter(leadOpen).length} open${due?' &middot; <b style="color:#8A5A00;">'+due+' to follow up</b>':''}`) +
+    tile('estimates', "goTab('estimates')", 'Estimator', `${DB.estimates.length} estimate${DB.estimates.length===1?'':'s'} &middot; materials, coverage, labour, tools and consumables &rarr; cost and price`) +
+    tile('vendors', "goTab('vendors')", 'Vendors &amp; payables', `${DB.vendors.length} vendor${DB.vendors.length===1?'':'s'} &middot; to pay <b>${money(ps.toPay)}</b>${ps.overdue>0.005?' &middot; <span style="color:var(--red);">overdue '+money(ps.overdue)+'</span>':''}`) +
+    tile('reports', "goTab('reports')", 'Reports &amp; Excel', 'Cash flow, project profit, receivables, payables, GST and payroll — download as Excel or PDF') +
+    tile('measure', "openPhotoMeasure()", 'Photo measure', 'Measure a wall or board from a photo using a sheet of paper or a door as the scale') +
+    tile('gallery', "galleryProject='all'; galleryType='all'; goTab('gallery')", 'Gallery', `${galleryItems().length} photos from surveys, quotes, attendance, bills and payments &middot; add site photos`) +
+    (SYNC.cfg ? tile('activity', "goTab('activity')", 'Team activity', actUnread()?`<b style="color:var(--red);">${actUnread()} new</b> change${actUnread()===1?'':'s'} by your team`:'What your team added and changed') : '') +
+    tile('team', "goTab('team')", 'Team &amp; access', SYNC.cfg ? 'Add team members, set what each person can see' : 'Share data with your team — set up in Settings') +
+    tile('account', "openAccount()", 'My account', SYNC.user ? esc(SYNC.user.email||'')+' &middot; '+esc(ROLE_LABEL[syncRoleNow()]||'') : 'Sign in') +
+    tile('settings', "goTab('settings')", 'Settings', 'Company details, bank details, numbering, product catalog, backup, team sync, install');
+}
+
+/* ============ PHOTO MEASURE: measure from a photo using a reference of known size ============ */
+const PM_UNITS = { mm:1, cm:10, m:1000, in:25.4, ft:304.8 };
+const PM_REFS = [
+  { v:'a4p',  label:'A4 paper, portrait (21 x 29.7 cm)', w:210, h:297 },
+  { v:'a4l',  label:'A4 paper, landscape (29.7 x 21 cm)', w:297, h:210 },
+  { v:'card', label:'Bank card (8.56 x 5.4 cm)', w:85.6, h:54 },
+  { v:'door', label:'Door 3 ft x 7 ft (standing)', w:914.4, h:2133.6 },
+  { v:'ply',  label:'Plywood / ACP sheet 4 x 8 ft (standing)', w:1219.2, h:2438.4 },
+  { v:'rect', label:'Another rectangle - I will type its size', w:0, h:0 },
+  { v:'line', label:'Just one known length (less accurate)', w:0, h:0 }
+];
+const PM = { phase:0, canvas:null, base:null, natW:0, natH:0, zoom:1, refType:'a4p', refW:210, refH:297, refUnit:'mm', lineLen:1000,
+  refPts:[], cur:[], shapes:[], selected:null, Hm:null, mode:'width', unit:'ft', target:{ kind:'free' }, el:null, hitRadius:22 };
+
+/* ----- geometry (pure) ----- */
+function pmSolve(A, b){
+  const n = b.length, M = A.map((r,i)=>r.concat([b[i]]));
+  for(let c=0; c<n; c++){
+    let p = c; for(let r=c+1; r<n; r++) if(Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+    if(Math.abs(M[p][c]) < 1e-12) return null;
+    [M[c], M[p]] = [M[p], M[c]];
+    for(let r=c+1; r<n; r++){ const f = M[r][c]/M[c][c]; for(let k=c; k<=n; k++) M[r][k] -= f*M[c][k]; }
+  }
+  const x = new Array(n).fill(0);
+  for(let r=n-1; r>=0; r--){ let s = M[r][n]; for(let k=r+1; k<n; k++) s -= M[r][k]*x[k]; x[r] = s/M[r][r]; }
+  return x;
+}
+/* homography that turns the 4 tapped image points into the 4 real corners of the reference */
+function pmHomography(src, dst){
+  const A = [], b = [];
+  for(let i=0; i<4; i++){
+    const [x,y] = src[i], [X,Y] = dst[i];
+    A.push([x,y,1,0,0,0,-x*X,-y*X]); b.push(X);
+    A.push([0,0,0,x,y,1,-x*Y,-y*Y]); b.push(Y);
+  }
+  const h = pmSolve(A, b);
+  return h ? [[h[0],h[1],h[2]],[h[3],h[4],h[5]],[h[6],h[7],1]] : null;
+}
+function pmMap(H, x, y){ const w = H[2][0]*x + H[2][1]*y + H[2][2]; return [(H[0][0]*x+H[0][1]*y+H[0][2])/w, (H[1][0]*x+H[1][1]*y+H[1][2])/w]; }
+function pmDist(H, a, b){ const p = pmMap(H,a[0],a[1]), q = pmMap(H,b[0],b[1]); return Math.hypot(p[0]-q[0], p[1]-q[1]); }
+function pmArea(H, pts){ const q = pts.map(p=>pmMap(H,p[0],p[1])); let s = 0; for(let i=0;i<q.length;i++){ const j=(i+1)%q.length; s += q[i][0]*q[j][1]-q[j][0]*q[i][1]; } return Math.abs(s)/2; }
+function pmConvexQuad(p){
+  let sign = 0;
+  for(let i=0;i<4;i++){
+    const a = p[i], b = p[(i+1)%4], c = p[(i+2)%4];
+    const cr = (b[0]-a[0])*(c[1]-b[1]) - (b[1]-a[1])*(c[0]-b[0]);
+    if(Math.abs(cr) < 1e-6) return false;
+    if(sign===0) sign = Math.sign(cr); else if(Math.sign(cr)!==sign) return false;
+  }
+  return true;
+}
+function pmFmtLen(mm, unit){
+  unit = unit || 'ft';
+  if(unit==='ft'){ const totalIn = mm/25.4; let ft = Math.floor(totalIn/12), inch = Math.round(totalIn - ft*12); if(inch===12){ ft++; inch = 0; } return (mm/304.8).toFixed(2)+' ft ('+ft+"' "+inch+'")'; }
+  if(unit==='in') return (mm/25.4).toFixed(1)+' in';
+  if(unit==='cm') return (mm/10).toFixed(1)+' cm';
+  if(unit==='m') return (mm/1000).toFixed(3)+' m';
+  return Math.round(mm)+' mm';
+}
+function pmFmtArea(mm2){ return (mm2/(304.8*304.8)).toFixed(2)+' sq.ft ('+(mm2/1e6).toFixed(2)+' sq.m)'; }
+function pmToUnit(mm, unit){ return mm/(PM_UNITS[unit]||304.8); }
+
+/* ----- calibration and results ----- */
+function pmCalibrate(ptsOverride){
+  const pts = ptsOverride || PM.refPts;
+  if(PM.refType==='line'){
+    if(pts.length<2){ return { error:'Tap the two ends of the known length.' }; }
+    const mm = PM.lineLen*(PM_UNITS[PM.refUnit]||1);
+    const px = Math.hypot(pts[0][0]-pts[1][0], pts[0][1]-pts[1][1]);
+    if(!(mm>0) || px<2) return { error:'Enter the real length and tap two points further apart.' };
+    const s = mm/px;
+    return { H: [[s,0,0],[0,s,0],[0,0,1]] };
+  }
+  if(pts.length<4) return { error:'Tap all 4 corners of the reference.' };
+  const w = PM.refW*(PM_UNITS[PM.refUnit]||1), h = PM.refH*(PM_UNITS[PM.refUnit]||1);
+  if(!(w>0) || !(h>0)) return { error:'Enter the width and height of the reference.' };
+  if(!pmConvexQuad(pts)) return { error:'The 4 corners do not form a proper four-sided shape. Tap them in order: top-left, top-right, bottom-right, bottom-left.' };
+  const H = pmHomography(pts, [[0,0],[w,0],[w,h],[0,h]]);
+  return H ? { H } : { error:'Could not work out the scale from those points. Re-tap the corners.' };
+}
+function pmShapeValue(s){
+  if(!PM.Hm) return 0;
+  return s.kind==='area' ? pmArea(PM.Hm, s.pts) : pmDist(PM.Hm, s.pts[0], s.pts[1]);
+}
+/* Relative error to expect if the reference corners were tapped about 2 px off (worst of 24 small variations). */
+function pmUncertainty(s){
+  if(!PM.Hm) return 0;
+  const base = pmShapeValue(s); if(!(base>0)) return 0;
+  let worst = 0;
+  for(let i=0; i<24; i++){
+    const bits = (i*37+11) % 256;
+    const pts = PM.refPts.map((p,j)=>[ p[0] + ((bits & (1<<(2*j))) ? 2 : -2), p[1] + ((bits & (1<<(2*j+1))) ? 2 : -2) ]);
+    const c = pmCalibrate(pts);
+    if(!c.H) continue;
+    const v = s.kind==='area' ? pmArea(c.H, s.pts) : pmDist(c.H, s.pts[0], s.pts[1]);
+    worst = Math.max(worst, Math.abs(v-base)/base);
+  }
+  return worst;
+}
+function pmErrTag(s){ const u = pmUncertainty(s); return ' (\u00B1'+Math.max(1, Math.round(u*100))+'%)'; }
+function pmLastShape(k){ for(let i=PM.shapes.length-1;i>=0;i--) if(PM.shapes[i].kind===k) return PM.shapes[i]; return null; }
+function pmResults(){
+  const w = pmLastShape('width'), h = pmLastShape('height');
+  return { widthMM: w ? pmShapeValue(w) : null, heightMM: h ? pmShapeValue(h) : null };
+}
+function pmMaxPts(){
+  if(PM.phase===1) return PM.refType==='line' ? 2 : 4;
+  return PM.mode==='area' ? 30 : 2;
+}
+function pmTap(x, y){
+  const list = PM.phase===1 ? PM.refPts : PM.cur;
+  if(PM.selected!=null && list[PM.selected]){ list[PM.selected] = [x,y]; PM.selected = null; pmAfterChange(); return; }
+  const near = list.findIndex(p=>Math.hypot(p[0]-x, p[1]-y) < (PM.hitRadius||22));
+  if(near>=0){ PM.selected = near; pmAfterChange(); return; }
+  if(list.length >= pmMaxPts()) return;
+  list.push([x,y]);
+  if(PM.phase===2 && PM.mode!=='area' && PM.cur.length===2){ pmFinishShape(); return; }
+  pmAfterChange();
+}
+function pmFinishShape(){
+  const need = PM.mode==='area' ? 3 : 2;
+  if(PM.cur.length < need){ toast(PM.mode==='area' ? 'Tap at least 3 corners of the area' : 'Tap two points'); return; }
+  if(PM.mode==='width' || PM.mode==='height') PM.shapes = PM.shapes.filter(s=>s.kind!==PM.mode);
+  PM.shapes.push({ kind: PM.mode, pts: PM.cur.map(p=>p.slice()) });
+  PM.cur = []; PM.selected = null;
+  pmAfterChange();
+}
+function pmUndo(){
+  const list = PM.phase===1 ? PM.refPts : PM.cur;
+  if(list.length){ list.pop(); PM.selected = null; }
+  else if(PM.phase===2 && PM.shapes.length) PM.shapes.pop();
+  pmAfterChange();
+}
+function pmNudge(dx, dy){
+  const list = PM.phase===1 ? PM.refPts : PM.cur;
+  if(PM.selected==null || !list[PM.selected]){ toast('Tap a point first to select it'); return; }
+  list[PM.selected][0] += dx; list[PM.selected][1] += dy;
+  pmAfterChange();
+}
+
+/* ----- screen ----- */
+function openPhotoMeasure(target){
+  PM.target = target || { kind:'free' };
+  PM.phase = 0; PM.refPts = []; PM.cur = []; PM.shapes = []; PM.selected = null; PM.Hm = null; PM.zoom = 1; PM.mode = 'width'; PM.base = null; PM.canvas = null;
+  PM.unit = (PM.target.kind==='row' && typeof editingSheet!=='undefined' && editingSheet && PM_UNITS[editingSheet.unit]) ? editingSheet.unit : 'ft';
+  if(PM.el){ PM.el.remove(); PM.el = null; }
+  const ov = document.createElement('div');
+  ov.className = 'pmviewer';
+  ov.innerHTML = `<div class="pvbar"><b>Measure from photo</b><button id="pm-close">&times;</button></div>
+    <div class="pmscroll" id="pm-scroll"></div>
+    <div class="pmpanel" id="pm-panel"></div>`;
+  document.body.appendChild(ov);
+  PM.el = ov;
+  ov.querySelector('#pm-close').onclick = pmClose;
+  pmRenderPanel();
+}
+function pmClose(){ if(PM.el){ PM.el.remove(); PM.el = null; } }
+function pmLoadFile(evt){
+  const file = evt.target.files && evt.target.files[0];
+  evt.target.value = '';
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = e=>{
+    const img = new Image();
+    img.onload = ()=>pmSetImage(img, img.width, img.height);
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+function pmSetImage(img, w, h){
+  const sc = Math.min(1, 1600/Math.max(w,h));
+  const base = document.createElement('canvas');
+  base.width = Math.round(w*sc); base.height = Math.round(h*sc);
+  base.getContext('2d').drawImage(img, 0, 0, base.width, base.height);
+  PM.base = base; PM.natW = base.width; PM.natH = base.height;
+  const cv = document.createElement('canvas');
+  cv.width = base.width; cv.height = base.height;
+  cv.onclick = pmCanvasClick;
+  PM.canvas = cv;
+  const box = document.getElementById('pm-scroll');
+  if(box){ box.innerHTML = ''; box.appendChild(cv); }
+  PM.phase = 1; PM.refPts = []; PM.cur = []; PM.shapes = []; PM.Hm = null; PM.selected = null;
+  pmApplyZoom(); pmRedraw(); pmRenderPanel();
+}
+function pmApplyZoom(){
+  if(!PM.canvas) return;
+  const box = document.getElementById('pm-scroll');
+  const baseW = (box && box.clientWidth) ? box.clientWidth - 4 : 360;
+  PM.canvas.style.width = Math.round(baseW*PM.zoom)+'px';
+  PM.canvas.style.height = Math.round(baseW*PM.zoom*PM.natH/PM.natW)+'px';
+  PM.canvas.style.display = 'block';
+}
+function pmZoom(f){ PM.zoom = Math.max(1, Math.min(5, PM.zoom*f)); pmApplyZoom(); pmRedraw(); }
+function pmEventPoint(ev, rect){
+  const r = rect || PM.canvas.getBoundingClientRect();
+  PM.hitRadius = 22 * PM.canvas.width / (r.width||1);
+  return [ (ev.clientX - r.left) * PM.canvas.width / (r.width||1), (ev.clientY - r.top) * PM.canvas.height / (r.height||1) ];
+}
+function pmCanvasClick(ev){ if(PM.phase===0) return; const p = pmEventPoint(ev); pmTap(p[0], p[1]); }
+function pmAfterChange(){ pmRedraw(); pmRenderPanel(); }
+
+/* s = position scale (picture -> canvas), k = size scale for dots, lines and labels */
+function pmDrawOn(ctx, s, k){
+  const fs = Math.max(11, Math.round(14*k)), lw = Math.max(2, 2.5*k), pr = Math.max(5, 7*k);
+  const dot = (p, color, label, sel)=>{ ctx.beginPath(); ctx.arc(p[0]*s, p[1]*s, sel?pr*1.5:pr, 0, Math.PI*2); ctx.fillStyle = color; ctx.fill(); ctx.lineWidth = 1.5*k; ctx.strokeStyle = '#fff'; ctx.stroke(); if(label){ ctx.fillStyle = '#fff'; ctx.font = 'bold '+fs+'px sans-serif'; ctx.fillText(label, p[0]*s+pr+2, p[1]*s-pr); } };
+  const poly = (pts, color, close)=>{ if(pts.length<2) return; ctx.beginPath(); pts.forEach((p,i)=>{ if(i===0) ctx.moveTo(p[0]*s,p[1]*s); else ctx.lineTo(p[0]*s,p[1]*s); }); if(close) ctx.closePath(); ctx.lineWidth = lw; ctx.strokeStyle = color; ctx.stroke(); };
+  const tag = (txt, p)=>{ ctx.font = 'bold '+fs+'px sans-serif'; const w = ctx.measureText ? ctx.measureText(txt).width : 80; ctx.fillStyle = 'rgba(0,0,0,.75)'; ctx.fillRect(p[0]*s-4, p[1]*s-fs-2, w+8, fs+8); ctx.fillStyle = '#FFD54A'; ctx.fillText(txt, p[0]*s, p[1]*s); };
+  if(PM.phase>=1){
+    poly(PM.refPts, '#00C2FF', PM.refPts.length===4 && PM.refType!=='line');
+    PM.refPts.forEach((p,i)=>dot(p, '#00C2FF', PM.refType==='line' ? String.fromCharCode(65+i) : String(i+1), PM.phase===1 && PM.selected===i));
+  }
+  if(PM.phase===2){
+    PM.shapes.forEach(sh=>{
+      const color = sh.kind==='area' ? '#7CFC00' : (sh.kind==='width' ? '#FF9F1C' : (sh.kind==='height' ? '#FF4D6D' : '#FFD54A'));
+      poly(sh.pts, color, sh.kind==='area'); sh.pts.forEach(p=>dot(p, color, '', false));
+      const mid = sh.kind==='area' ? sh.pts[0] : [(sh.pts[0][0]+sh.pts[1][0])/2, (sh.pts[0][1]+sh.pts[1][1])/2];
+      tag(sh.kind==='area' ? pmFmtArea(pmShapeValue(sh)) : pmFmtLen(pmShapeValue(sh), PM.unit), mid);
+    });
+    poly(PM.cur, '#FFFFFF', false); PM.cur.forEach((p,i)=>dot(p, '#FFFFFF', '', PM.selected===i));
+  }
+}
+function pmRedraw(){
+  if(!PM.canvas || !PM.base) return;
+  const ctx = PM.canvas.getContext('2d');
+  ctx.drawImage(PM.base, 0, 0, PM.canvas.width, PM.canvas.height);
+  pmDrawOn(ctx, PM.canvas.width/PM.natW, Math.max(1, PM.canvas.width/900));
+}
+function pmExport(){
+  const w = Math.min(1200, PM.natW);
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = Math.round(PM.natH*w/PM.natW);
+  const ctx = cv.getContext('2d'); ctx.drawImage(PM.base, 0, 0, cv.width, cv.height);
+  pmDrawOn(ctx, cv.width/PM.natW, Math.max(1, cv.width/900));
+  return cv.toDataURL('image/jpeg', 0.72);
+}
+
+/* ----- panel (changes with the step) ----- */
+function pmSummaryText(){
+  const r = pmResults(), lines = [];
+  const w = pmLastShape('width'), h = pmLastShape('height');
+  if(w) lines.push('Width: '+pmFmtLen(r.widthMM, PM.unit)+pmErrTag(w));
+  if(h) lines.push('Height: '+pmFmtLen(r.heightMM, PM.unit)+pmErrTag(h));
+  PM.shapes.filter(s=>s.kind==='distance').forEach((s,i)=>lines.push('Distance '+(i+1)+': '+pmFmtLen(pmShapeValue(s), PM.unit)+pmErrTag(s)));
+  PM.shapes.filter(s=>s.kind==='area').forEach((s,i)=>lines.push('Area '+(i+1)+': '+pmFmtArea(pmShapeValue(s))+pmErrTag(s)));
+  return lines;
+}
+function pmWarnHTML(){
+  const worst = PM.shapes.reduce((m,s)=>Math.max(m, pmUncertainty(s)), 0);
+  if(worst>0.05) return '<div class="pmhint" style="color:#FFB4A9; font-size:12.5px;">&#9888; Low accuracy (about \u00B1'+Math.round(worst*100)+'%). The reference is small compared with what you measured. Use a bigger reference (a door, a sheet, a tape laid flat), tap the corners more carefully (zoom in), or measure closer to the reference.</div>';
+  if(worst>0.025) return '<div class="pmhint" style="color:#FFD27A; font-size:12.5px;">Fair accuracy. A bigger reference or more zoom when tapping corners will improve it.</div>';
+  return '';
+}
+function pmRenderPanel(){
+  const p = document.getElementById('pm-panel'); if(!p) return;
+  const nudge = `<div class="pmnudge"><button onclick="pmNudge(-1,0)">&larr;</button><button onclick="pmNudge(0,-1)">&uarr;</button><button onclick="pmNudge(0,1)">&darr;</button><button onclick="pmNudge(1,0)">&rarr;</button></div><div class="pmhint">To fine-tune: tap a point (it turns bigger), then tap its new place or use the arrows.</div>`;
+  if(PM.phase===0){
+    p.innerHTML = `<div class="pmhint" style="font-size:13px;">Take a photo of the wall or board <b>straight on</b>, with a reference of known size <b>on the same wall</b> — for example an A4 sheet stuck flat next to it, a bank card, or a door. Keep the whole thing in the picture. The <b>bigger the reference</b> compared with what you measure, the better: A4 paper suits things up to about 1 metre; for a whole wall use a door, a sheet of plywood or a tape laid flat.</div>
+      <div class="field-row" style="margin-top:10px;">
+        <label class="photo-btn" style="flex:1; justify-content:center;">&#128247; Take photo<input type="file" accept="image/*" capture="environment" style="display:none" onchange="pmLoadFile(event)"></label>
+        <label class="photo-btn" style="flex:1; justify-content:center;">&#128193; Upload photo<input type="file" accept="image/*" style="display:none" onchange="pmLoadFile(event)"></label>
+      </div>`;
+    return;
+  }
+  if(PM.phase===1){
+    const line = PM.refType==='line', custom = PM.refType==='rect';
+    const corners = ['top-left','top-right','bottom-right','bottom-left'];
+    const done = PM.refPts.length;
+    p.innerHTML = `<div class="pmstep">Step 1 of 2 &middot; Mark the reference</div>
+      <select onchange="pmSetRef(this.value)">${PM_REFS.map(r=>`<option value="${r.v}" ${r.v===PM.refType?'selected':''}>${r.label}</option>`).join('')}</select>
+      ${custom?`<div class="field-row" style="margin-top:6px;"><div><label>Width</label><input type="number" step="0.01" inputmode="decimal" value="${PM.refW||''}" oninput="PM.refW=parseFloat(this.value)||0"></div><div><label>Height</label><input type="number" step="0.01" inputmode="decimal" value="${PM.refH||''}" oninput="PM.refH=parseFloat(this.value)||0"></div><div><label>In</label><select onchange="PM.refUnit=this.value">${['mm','cm','in','ft','m'].map(u=>`<option ${u===PM.refUnit?'selected':''}>${u}</option>`).join('')}</select></div></div>`:''}
+      ${line?`<div class="field-row" style="margin-top:6px;"><div><label>Real length</label><input type="number" step="0.01" inputmode="decimal" value="${PM.lineLen||''}" oninput="PM.lineLen=parseFloat(this.value)||0"></div><div><label>In</label><select onchange="PM.refUnit=this.value">${['mm','cm','in','ft','m'].map(u=>`<option ${u===PM.refUnit?'selected':''}>${u}</option>`).join('')}</select></div></div>`:''}
+      <div class="pmhint" style="font-size:13px; color:#fff; margin-top:6px;">${line ? (done<2?'Tap the <b>two ends</b> of the known length.':'Ready.') : (done<4?'Tap the <b>'+corners[done]+'</b> corner of the reference ('+(done+1)+' of 4). Go clockwise.':'All 4 corners marked.')}</div>
+      ${nudge}
+      <div class="field-row" style="margin-top:8px;"><button class="btn sm ghost" style="flex:1;" onclick="pmUndo()">Undo</button><button class="btn sm ghost" style="flex:1;" onclick="pmZoom(1/1.5)">Zoom &minus;</button><button class="btn sm ghost" style="flex:1;" onclick="pmZoom(1.5)">Zoom +</button><button class="btn sm yellow" style="flex:1.4;" onclick="pmToMeasure()">Next</button></div>`;
+    return;
+  }
+  const modes = [['width','Width'],['height','Height'],['distance','Any line'],['area','Area']];
+  const lines = pmSummaryText();
+  const row = PM.target.kind==='row';
+  p.innerHTML = `<div class="pmstep">Step 2 of 2 &middot; Measure</div>
+    <div class="pmmodes">${modes.map(m=>`<button class="${PM.mode===m[0]?'on':''}" onclick="pmSetMode('${m[0]}')">${m[1]}</button>`).join('')}
+      <select onchange="PM.unit=this.value; pmRedraw(); pmRenderPanel();" style="width:auto;">${['ft','in','cm','mm','m'].map(u=>`<option ${u===PM.unit?'selected':''}>${u}</option>`).join('')}</select></div>
+    <div class="pmhint" style="font-size:13px; color:#fff;">${PM.mode==='area' ? 'Tap the corners of the area ('+PM.cur.length+' so far), then press <b>Finish area</b>.' : 'Tap the <b>two ends</b> of the '+(PM.mode==='width'?'width':(PM.mode==='height'?'height':'line'))+' ('+PM.cur.length+' of 2).'}</div>
+    ${nudge}
+    <div class="pmres">${lines.length ? lines.map(l=>`<div>${esc(l)}</div>`).join('') : '<div style="opacity:.7;">Results appear here.</div>'}</div>${pmWarnHTML()}
+    <div class="field-row" style="margin-top:8px;"><button class="btn sm ghost" style="flex:1;" onclick="pmUndo()">Undo</button>
+      ${PM.mode==='area'?`<button class="btn sm ghost" style="flex:1.2;" onclick="pmFinishShape()">Finish area</button>`:''}
+      <button class="btn sm ghost" style="flex:1;" onclick="pmZoom(1/1.5)">&minus;</button><button class="btn sm ghost" style="flex:1;" onclick="pmZoom(1.5)">+</button>
+      <button class="btn sm ghost" style="flex:1;" onclick="PM.phase=1; PM.Hm=null; pmRedraw(); pmRenderPanel();">Back</button></div>
+    <div class="field-row" style="margin-top:8px;">${row?`<button class="btn yellow" style="flex:1;" onclick="pmApplyToRow()">Use in survey item</button>`:`<button class="btn yellow" style="flex:1;" onclick="pmSaveToGallery()">Save photo to gallery</button><button class="btn ghost" style="flex:1;" onclick="pmCopy()">Copy results</button>`}</div>
+    <div class="pmhint">The \u00B1 beside each result is the error to expect. The reference must lie flat on the same wall, and bigger is better. Check important sizes with a tape.</div>`;
+}
+function pmSetRef(v){
+  const r = PM_REFS.find(x=>x.v===v); if(!r) return;
+  PM.refType = v; PM.refPts = []; PM.selected = null;
+  if(r.w>0){ PM.refW = r.w; PM.refH = r.h; PM.refUnit = 'mm'; }
+  pmRedraw(); pmRenderPanel();
+}
+function pmSetMode(m){ PM.mode = m; PM.cur = []; PM.selected = null; pmRedraw(); pmRenderPanel(); }
+function pmToMeasure(){
+  const c = pmCalibrate();
+  if(c.error){ toast(c.error); return; }
+  PM.Hm = c.H; PM.phase = 2; PM.cur = []; PM.selected = null; PM.mode = 'width';
+  pmRedraw(); pmRenderPanel();
+}
+
+/* ----- using the result ----- */
+function pmApplyToRow(){
+  const r = PM.target.kind==='row' && editingSheet ? editingSheet.rows[PM.target.idx] : null;
+  const res = pmResults();
+  if(!r){ toast('No survey item to fill'); return; }
+  if(res.widthMM==null && res.heightMM==null){ toast('Measure the width and/or the height first'); return; }
+  const unit = PM_UNITS[editingSheet.unit] ? editingSheet.unit : 'ft';
+  const val = mm => String(Math.round(pmToUnit(mm, unit)*100)/100);
+  if(res.widthMM!=null) r.w = val(res.widthMM);
+  if(res.heightMM!=null) r.h = val(res.heightMM);
+  if(!Array.isArray(r.photos)) r.photos = [];
+  r.photos.push(pmExport());
+  const note = 'Measured from photo'+(res.widthMM!=null?' W '+pmFmtLen(res.widthMM, unit)+pmErrTag(pmLastShape('width')):'')+(res.heightMM!=null?' H '+pmFmtLen(res.heightMM, unit)+pmErrTag(pmLastShape('height')):'');
+  r.notes = r.notes ? r.notes+'\n'+note : note;
+  pmClose(); renderSheetRows(); toast('Measurements added to the item');
+}
+function pmSaveToGallery(){
+  if(!PM.shapes.length){ toast('Measure something first'); return; }
+  DB.gallery.push({ id: uid(), at: Date.now(), projectId:'', tag:'Other', date: localDateStr(), caption: pmSummaryText().join('; '), photo: pmExport() });
+  saveDB(); pmClose(); toast('Saved in the Gallery with the measurements');
+}
+function pmCopy(){ syncCopy(pmSummaryText().join('\n'), 'Results copied'); }
 
 /* ---------- init ---------- */
 migrateLegacyPaid();

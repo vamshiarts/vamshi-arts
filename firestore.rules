@@ -7,11 +7,11 @@ service cloud.firestore {
     function profilePath() { return /databases/$(database)/documents/users/$(request.auth.uid); }
     function hasProfile() { return signedIn() && exists(profilePath()); }
     function myRole() { return get(profilePath()).data.role; }
-    function canRead(col) { return isAdmin() || (hasProfile() && ((myRole() == 'manager' && col in ['projects', 'sheets', 'quotes', 'staff', 'attendance', 'expenses', 'stockItems', 'stockMoves', 'gallery', 'estimates', 'settings', 'catalog', 'estLib', 'counters']) || (myRole() == 'accountant' && col in ['projects', 'sheets', 'quotes', 'invoices', 'receipts', 'staff', 'attendance', 'payments', 'expenses', 'vendors', 'bills', 'vendorPayments', 'stockItems', 'stockMoves', 'gallery', 'estimates', 'settings', 'catalog', 'estLib', 'counters']))); }
-    function canWrite(col) { return isAdmin() || (hasProfile() && ((myRole() == 'manager' && col in ['projects', 'sheets', 'quotes', 'staff', 'attendance', 'expenses', 'stockItems', 'stockMoves', 'gallery', 'estimates', 'counters']) || (myRole() == 'accountant' && col in ['invoices', 'receipts', 'payments', 'expenses', 'vendors', 'bills', 'vendorPayments', 'counters']))); }
+    function canRead(col) { return isAdmin() || (hasProfile() && ((myRole() == 'manager' && col in ['projects', 'sheets', 'quotes', 'staff', 'attendance', 'expenses', 'stockItems', 'stockMoves', 'gallery', 'estimates', 'leads', 'settings', 'catalog', 'estLib', 'counters']) || (myRole() == 'accountant' && col in ['projects', 'sheets', 'quotes', 'invoices', 'receipts', 'staff', 'attendance', 'payments', 'expenses', 'vendors', 'bills', 'vendorPayments', 'stockItems', 'stockMoves', 'gallery', 'estimates', 'settings', 'catalog', 'estLib', 'counters']))); }
+    function canWrite(col) { return isAdmin() || (hasProfile() && ((myRole() == 'manager' && col in ['projects', 'sheets', 'quotes', 'staff', 'attendance', 'expenses', 'stockItems', 'stockMoves', 'gallery', 'estimates', 'leads', 'counters']) || (myRole() == 'accountant' && col in ['invoices', 'receipts', 'payments', 'expenses', 'vendors', 'bills', 'vendorPayments', 'counters']))); }
 
     match /config/admin {
-      allow read: if signedIn();
+      allow read: if true;
       allow create: if signedIn() && !exists(adminDoc()) && request.resource.data.uid == request.auth.uid;
     }
     match /users/{uid} {
